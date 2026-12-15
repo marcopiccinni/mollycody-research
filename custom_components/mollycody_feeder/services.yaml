@@ -1,0 +1,67 @@
+feed:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mollycody_feeder
+    portions:
+      required: false
+      example: 1
+      selector:
+        number:
+          min: 1
+          max: 10
+          mode: box
+
+set_local_dp:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mollycody_feeder
+    dp:
+      required: true
+      example: 3
+      selector:
+        number:
+          min: 1
+          max: 255
+          mode: box
+    value:
+      required: true
+      example: 1
+      selector:
+        object:
+
+send_cloud_command:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mollycody_feeder
+    code:
+      required: true
+      example: manual_feed
+      selector:
+        text:
+    value:
+      required: true
+      example: 1
+      selector:
+        object:
+
+set_meal_plan:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mollycody_feeder
+    meals:
+      required: true
+      example: '[{"time": "07:30", "portions": 2}, {"time": "19:00", "portions": 2, "days": ["mon", "tue", "wed", "thu", "fri"]}]'
+      selector:
+        object:

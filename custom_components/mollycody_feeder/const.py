@@ -1,0 +1,52 @@
+"""Constants for the Molly&Cody Smart Feeder integration."""
+
+from __future__ import annotations
+
+DOMAIN = "mollycody_feeder"
+TUYA_DOMAIN = "tuya"
+
+CONF_DEVICE_ID = "device_id"
+CONF_HOST = "host"
+
+# Source of the feeder: the official Tuya integration (default, v0.x entries)
+# or a Molly&Cody app account.
+CONF_SOURCE = "source"
+SOURCE_TUYA = "tuya"
+SOURCE_ACCOUNT = "account"
+CONF_EMAIL = "email"
+CONF_PASSWORD = "password"
+CONF_PASSWORD_HASH = "password_hash"
+CONF_COUNTRY_CODE = "country_code"
+CONF_REGION = "region"
+CONF_SESSION = "session"
+CONF_API_DEVICE_ID = "api_device_id"
+CONF_LOCAL_KEY = "local_key"
+CONF_NAME = "name"
+CONF_PRODUCT_ID = "product_id"
+
+# How many DP changes / raw cloud messages to keep for diagnostics.
+MAX_CHANGES = 200
+MAX_CLOUD_MESSAGES = 100
+# Values longer than this are truncated in entity attributes and diagnostics.
+MAX_VALUE_LEN = 300
+
+# Local protocol versions tried when the version is not known from discovery.
+LOCAL_VERSIONS = (3.5, 3.4, 3.3)
+HEARTBEAT_INTERVAL = 9  # seconds
+FULL_STATUS_INTERVAL = 300  # seconds
+RECONNECT_DELAY = 30  # seconds
+REDISCOVER_DELAY = 120  # seconds
+
+SERVICE_FEED = "feed"
+SERVICE_SET_LOCAL_DP = "set_local_dp"
+SERVICE_SEND_CLOUD_COMMAND = "send_cloud_command"
+SERVICE_SET_MEAL_PLAN = "set_meal_plan"
+ATTR_MEALS = "meals"
+ATTR_TIME = "time"
+ATTR_DAYS = "days"
+ATTR_ENABLED = "enabled"
+ATTR_CONFIG_ENTRY_ID = "config_entry_id"
+ATTR_DP = "dp"
+ATTR_CODE = "code"
+ATTR_VALUE = "value"
+ATTR_PORTIONS = "portions"

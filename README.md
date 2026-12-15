@@ -1,50 +1,134 @@
-# Molly&Cody app — API mobile Tuya (ricerca privata)
+# Molly&Cody Smart Feeder — integrazione via account (repo privato)
 
-App: `and.mollycody.app01` v1.2.0 (versionCode 8), white-label Tuya ("Thing"/ThingClips SDK).
-Credenziali dell'app: `secrets.env` (non versionato). Fonte: `com/thingclips/sample/BuildConfig.java` (classes12.dex) — appKey, secret, ttid in chiaro; `_DIALY` vuoti.
+Questo repo è **privato** perché contiene l'identità dell'app Molly&Cody
+(`and.mollycody.app01`) e la ricostruzione della sua API cloud. Due parti:
 
-## Richieste
-- Endpoint: `https://<host>/api.json` (host da `assets/thing_domains_v1/regions`, cifrato; EU atteso tipo `a1.tuyaeu.com`).
-- Parametri (ThingApiParams, classes3): `a` (api), `v`, `clientId`, `ttid`, `lang`, `os`, `deviceId`, `appVersion`, `time`, `requestId`, `sid`, `et`, `chKey`, `sp`, `postData`, `sign`, ...
-- `postData` cifrato AES-GCM (nonce appeso, base64) con chiave `JNICLibrary.getEncryptoKey(requestId, ecode|null)` quando `et` lo richiede.
+- **Integrazione Home Assistant** basata sull'**account Molly&Cody**
+  (`custom_components/mollycody_feeder/`): porta in HA eroga, porzioni,
+  programmazione dei pasti e l'ultimo pasto, usando le stesse credenziali
+  dell'app originale. Le chiavi dell'app sono **incluse** in
+  `app_keys.json` — qui è lecito perché il repo è privato.
+- **Ricerca / reverse engineering** (`frida/`, `mc_client.py`,
+  `tools/extract_keys/`, [`RESEARCH.md`](RESEARCH.md)): come è stato ricavato
+  il protocollo e come riestrarre le chiavi se un aggiornamento dell'app le cambia.
 
-## Firma (ThingApiSignManager.generateSignatureSdk, classes13)
-1. Chiavi in whitelist: a, v, lat, lon, lang, deviceId, appVersion, ttid, isH5, h5Token, os, clientId, postData, time, requestId, et, n4h5, sid, chKey, sp.
-2. Ordinate alfabeticamente, solo valori non vuoti; `postData` sostituito da `postDataMD5Hex(...)` (MD5 rimescolato, vedi sorgente).
-3. Stringa `k=v||k=v||...`.
-4. `ThingNetworkSecurity.doCommandNative(ctx, 1, bytes, null, mD)` → firma (nativa, libthing_security.so).
+> La variante **Tuya + locale** (feeder sull'app Tuya Smart, senza account né
+> chiavi) è l'altro repo, **pubblico**:
+> [ha-mollycody-feeder](https://github.com/marcopiccinni/ha-mollycody-feeder).
+> I due progetti sono alternativi: installa quello adatto a come è associato il feeder.
 
-## Nativo (libthing_security.so, arm64)
-- Init: `doCommandNative(ctx, 0, appSecret, appId, mD)`.
-- Riferimenti a `assets/t_s.bmp` (presente, 22554 B) e `t_s_daily.bmp`; `getChKey`; `SignFileDecoder`; SHA256 del certificato dell'APK; mbedTLS. JNI registrate in `JNI_OnLoad` (RegisterNatives).
-- Ipotesi (ricerche pubbliche sullo schema Tuya): HMAC-SHA256 con chiave `<certSHA256>_<bmpKey>_<appSecret>`. Da confermare.
+## Cosa fa
 
-## Protezioni dell'app (aggirate con Frida, `frida/hooks.js`)
-- Licenza Google Play (PairIP, solo licensecheck): `com.pairip.licensecheck.LicenseClient.checkLicense/initializeLicenseCheck` → no-op. Avviato da un ContentProvider: serve spawn (`-f`).
-- Anti-root/emulatore/hook: `com.thingclips.app.Dead` (ActivityLifecycleCallbacks.onActivityResumed) usa `com.thingclips.su.reverse.Su.c()`, `com.thingclips.emulator.reverse.Emulator.a()`, `com.thingclips.hook.reverse.Hook.a()`; dialog in `Dead.m()`. Config `is_root_exit_app` (PackConfig) = uscita forzata.
-- Frida 17.32 rompe il bridge Java su questo AVD (API 30 x86_64): usare Frida 16.7.19 (`.venv16`, `/data/local/tmp/frida-server16`). Con `-q` serve `-t` per restare agganciati.
-- Avvio completo: `frida/start.sh <nome-cattura>`.
+| | Con questa integrazione (account Molly&Cody) |
+|---|---|
+| Eroga / porzioni | sì (pulsante *Eroga* e numero *Porzioni*) |
+| Programmazione pasti | sì (sensore + servizio `set_meal_plan`) |
+| Ultimo pasto / evento | sì (per le automazioni) |
+| Erogazione | in rete locale, con ripiego automatico sul cloud Molly&Cody |
+| Video | non ancora (vedi *Telecamera*) |
 
-## Prossimo passo (fase 1)
-Emulatore con root + Frida: hook di `JNICLibrary.doCommandNative` (cmd 1: input/output firma), `getChKey`, `getEncryptoKey`; ricavare la chiave HMAC e confermare offline in Python. Poi login con account di test e lista case.
+> **Beta.** Il comando *Eroga* scrive il datapoint 201; va confermato con una prova reale sul feeder.
 
-## Fase 1 — risultati (2026-12-15)
-Verificato contro 122 firme e 200 chiavi catturate, e dal vivo con `mc_client.py selftest`:
-- **Chiave di firma**: `and.mollycody.app01_<SHA256 cert AA:BB:..>_<bmpKey>_<appSecret>` (valori in `secrets.env`: MC_CERT_SHA256, MC_BMP_KEY). Trovata con scansione memoria del processo.
-- **sign** = HMAC-SHA256(chiave, `k=v||...`) su parametri whitelisted, non vuoti, ordinati; `postData` sostituito da MD5 hex *del postData cifrato* rimescolato `[8:16]+[0:8]+[24:32]+[16:24]`.
-- `ttid` effettivo nella firma = `sdk_international@<clientId>` (non quello di BuildConfig). `chKey` costante (MC_CHKEY), derivato nativamente dal clientId.
-- **Chiave AES** = HMAC-SHA256(key=requestId, msg=chiave_firma[+"_"+ecode]).hex[:16] (ecode solo per richieste di sessione).
-- **postData** (et=3) = base64(nonce12 || AES-128-GCM). **Risposta** = `{result: base64(nonce12||GCM), t, sign}`, sign = md5hex(`result=..||t=..||<chiaveAES>`), plaintext a volte gzip.
-- Host: `https://a1-eu.mollycody.tech/api.json` (mobileApiUrl dal login). MQTT: `m1-eu.mollycody.tech`.
-- Login email: `smartlife.m.user.username.token.get@2.0` → `smartlife.m.user.email.password.login@3.0`, passwd = hex(RSA-PKCS1v15(md5hex(password))) con publicKey/exponent del token.
-- Case: `m.life.home.space.list@1.0`; dispositivi: `m.life.my.group.device.list@2.2 {gid}`.
-- Protezioni app: PairIP licensecheck, anti-root `com.thingclips.app.Dead`, processo `:monitor` separato (serve `frida/runner.py` con spawn gating).
-- **Login dal vivo OK** (`python3 mc_client.py login --email ...`): il login restituisce `mobileApiUrl=https://a1.tuyaeu.com`; le chiamate di sessione (case, dispositivi, cifrate con ecode) funzionano anche lì. → Fase 1 conclusa: GO tecnico.
+## Installazione (il repo è privato: niente Marketplace pubblico)
 
-## Integrazione (fase 3 iniziale)
-Ramo `feature/mollycody-account` su github.com/marcopiccinni/ha-mollycody-feeder (v0.3.0):
-- `mc_api.py`: client async del protocollo (porta di `mc_client.py`); `app_keys.json` con l'identità dell'app (scelta utente: chiavi dentro l'integrazione, uguali per tutti).
-- `meal_plan.py` + servizio `set_meal_plan` (DP 207), `feed` async con fallback cloud (`smartlife.m.device.dp.publish`).
-- config flow a menu (account / Tuya), reauth.
-- `tools/extract_keys/` (run.sh + extract.py + hooks.js): one-click per riestrarre e **verificare** le chiavi se un aggiornamento dell'app le cambia. Testato: riproduce le chiavi attuali.
-- 13 test verdi (incl. vettori reali di firma/cifratura). Camera via account = da fare (P2P, serve il feeder reale).
+Serve HA **2025.6+**. Copia la cartella dell'integrazione in Home Assistant.
+
+**Con Samba:** scarica il repo (**Code → Download ZIP**, o `git clone`), poi copia
+`custom_components/mollycody_feeder` in `\\homeassistant.local\config\custom_components\`
+(crea `custom_components` se non c'è). Riavvia Home Assistant.
+
+**Con Terminal & SSH** (serve un token GitHub perché il repo è privato):
+
+```bash
+cd /config && mkdir -p custom_components && \
+  git clone https://github.com/marcopiccinni/mollycody-research /tmp/mc && \
+  rm -rf custom_components/mollycody_feeder && \
+  cp -r /tmp/mc/custom_components/mollycody_feeder custom_components/ && rm -rf /tmp/mc
+```
+
+Poi riavvia Home Assistant.
+
+## Configurazione
+
+**Impostazioni → Dispositivi e servizi → + Aggiungi integrazione → Molly&Cody Smart Feeder.**
+Scegli **App Molly&Cody**, poi:
+
+1. **E-mail** e **password** del tuo account Molly&Cody (lo stesso dell'app sul telefono).
+2. **Prefisso internazionale**: Italia `39`. **Regione**: `Europa`.
+3. Scegli il **feeder** dall'elenco. Il campo IP è facoltativo: vuoto = ricerca automatica in rete locale.
+
+La password **non viene salvata**: si conserva solo la sua impronta, per rinnovare la sessione quando scade. La local key del feeder viene recuperata da sola. Puoi tenere l'app sul telefono collegata **insieme** a Home Assistant.
+
+## Entità
+
+| Entità | Cosa fa |
+|---|---|
+| **Eroga** (pulsante) | fa uscire il cibo, nella quantità di *Porzioni* |
+| **Porzioni** (numero) | porzioni usate dal pulsante *Eroga* (1–10) |
+| **Programmazione pasti** (sensore) | pasti attivi; negli attributi orari, giorni e porzioni |
+| **Pasto erogato** (evento) | a ogni erogazione (programmata / tasto / HA) |
+| **Porzioni ultimo pasto**, **Origine ultimo pasto**, **Ultima erogazione** | dettagli dell'ultimo pasto |
+| Diagnostica | connessione locale, datapoint grezzi, ultima variazione |
+
+## Erogazione
+
+Dalla pagina del dispositivo: imposta **Porzioni** e premi **Eroga**. Da automazione, azione **`mollycody_feeder.feed`** (`portions` facoltativo):
+
+```yaml
+automation:
+  - alias: "Colazione cane"
+    triggers:
+      - trigger: time
+        at: "08:00:00"
+    actions:
+      - action: mollycody_feeder.feed
+        data:
+          portions: 2
+```
+
+Se la rete locale non risponde, il comando passa dal cloud Molly&Cody.
+
+## Programmazione dei pasti
+
+Il feeder eroga **da solo** agli orari della sua programmazione interna, anche a HA spento. La gestisci dall'app Molly&Cody oppure da HA con **`mollycody_feeder.set_meal_plan`**, che **sostituisce** l'intera programmazione:
+
+```yaml
+action: mollycody_feeder.set_meal_plan
+data:
+  meals:
+    - time: "07:30"
+      portions: 2
+    - time: "19:00"
+      portions: 2
+      days: ["mon", "tue", "wed", "thu", "fri"]   # facoltativo, default tutti i giorni
+```
+
+> Usa **un solo** metodo: o le automazioni di HA, o la programmazione interna del feeder (app o `set_meal_plan`). Gli stessi orari in due posti fanno uscire il cibo due volte.
+
+## Telecamera
+
+Non ancora disponibile da questa integrazione: il video del feeder usa un protocollo P2P da ricostruire dal dispositivo reale (prossimo passo). Fino ad allora guarda la telecamera nell'app Molly&Cody, mentre erogazione e pasti sono in HA.
+
+## Chiavi dell'app
+
+L'identità dell'app (uguale per tutti gli utenti) è in
+`custom_components/mollycody_feeder/app_keys.json`. Se un aggiornamento dell'app la
+cambia e l'accesso smette di funzionare, rigenerala con
+[`tools/extract_keys`](tools/extract_keys/README.md) (richiede emulatore + Frida; vedi
+[`RESEARCH.md`](RESEARCH.md)). Queste chiavi **non** vanno nel repo pubblico.
+
+## Privacy
+
+- La password non viene salvata: solo la sua impronta.
+- La diagnostica oscura local key, sessione ed e-mail.
+- `secrets.env`, `session.json` e `captures/` restano fuori da git.
+
+## Test
+
+```bash
+python -m pytest        # 13 test (protocollo, config flow, erogazione, pasti)
+```
+
+## Note
+
+Non affiliato a Molly&Cody né a Tuya. Usa l'API dell'app in modo non ufficiale: può cambiare con gli aggiornamenti. Licenza MIT.

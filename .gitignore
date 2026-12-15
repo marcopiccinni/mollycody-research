@@ -1,7 +1,25 @@
+# Research secrets and captures (never commit)
 secrets.env
-*.apk
+session.json
 captures/
+*.apk
+
+# Python / venvs
 __pycache__/
+*.pyc
 .venv/
 .venv16/
-session.json
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+
+# HA diagnostics dumps
+*diagnostic*.json
+tuya-*.json
+
+# Planning files (never commit)
+CLAUDE.md
+AGENTS.md
+.claude/
+*.plan.md
+plans/

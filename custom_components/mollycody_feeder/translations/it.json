@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Molly&Cody Smart Feeder",
+        "description": "Con quale app è associato il feeder?",
+        "menu_options": {
+          "account": "App Molly&Cody (accedi con l'account dell'app)",
+          "tuya": "Tuya Smart / Smart Life (integrazione Tuya ufficiale)"
+        }
+      },
+      "account": {
+        "title": "Account Molly&Cody",
+        "description": "Accedi con la stessa e-mail e password che usi nell'app Molly&Cody. La password non viene salvata: si conserva solo la sua impronta per rinnovare la sessione.",
+        "data": {
+          "email": "E-mail",
+          "password": "Password",
+          "country_code": "Prefisso internazionale (Italia = 39)",
+          "region": "Regione"
+        }
+      },
+      "account_device": {
+        "title": "Scegli il feeder",
+        "description": "L'indirizzo IP è facoltativo: lascialo vuoto per la ricerca automatica in rete locale.",
+        "data": {
+          "device_id": "Dispositivo",
+          "host": "Indirizzo IP del feeder (facoltativo)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Accedi di nuovo",
+        "description": "La sessione Molly&Cody è scaduta o la password è cambiata. Accedi di nuovo.",
+        "data": {
+          "email": "E-mail",
+          "password": "Password",
+          "country_code": "Prefisso internazionale (Italia = 39)",
+          "region": "Regione"
+        }
+      },
+      "tuya": {
+        "title": "Molly&Cody Smart Feeder",
+        "description": "Scegli il feeder tra i dispositivi dell'integrazione Tuya. L'indirizzo IP è facoltativo: lascialo vuoto per la ricerca automatica in rete locale.",
+        "data": {
+          "device_id": "Dispositivo",
+          "host": "Indirizzo IP del feeder (facoltativo)"
+        }
+      }
+    },
+    "abort": {
+      "no_tuya_devices": "Nessun dispositivo trovato: configura prima l'integrazione Tuya ufficiale con l'account dell'app Tuya Smart.",
+      "already_configured": "Questo feeder è già configurato.",
+      "reauth_successful": "Accesso rinnovato."
+    },
+    "error": {
+      "invalid_auth": "E-mail, password o prefisso errati.",
+      "cannot_connect": "Cloud Molly&Cody non raggiungibile.",
+      "no_devices": "Nessun dispositivo in questo account Molly&Cody: associa prima il feeder nell'app Molly&Cody."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "local_connection": {
+        "name": "Connessione locale"
+      }
+    },
+    "sensor": {
+      "local_dps": {
+        "name": "Datapoint locali"
+      },
+      "cloud_dps": {
+        "name": "Datapoint cloud"
+      },
+      "last_change": {
+        "name": "Ultima variazione datapoint"
+      },
+      "last_meal_portions": {
+        "name": "Porzioni ultimo pasto"
+      },
+      "last_meal_source": {
+        "name": "Origine ultimo pasto",
+        "state": {
+          "schedule": "Programmato",
+          "button": "Tasto sul feeder",
+          "other": "Altro"
+        }
+      },
+      "last_feed": {
+        "name": "Ultima erogazione"
+      },
+      "meal_plan": {
+        "name": "Programmazione pasti"
+      }
+    },
+    "button": {
+      "feed": {
+        "name": "Eroga"
+      }
+    },
+    "number": {
+      "portions": {
+        "name": "Porzioni"
+      }
+    },
+    "event": {
+      "feed_event": {
+        "name": "Pasto erogato",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "fed": "Erogato"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "set_local_dp": {
+      "name": "Imposta datapoint locale",
+      "description": "Scrive un valore su un datapoint del feeder via rete locale (per test).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Feeder",
+          "description": "Facoltativo se c'è un solo feeder."
+        },
+        "dp": {
+          "name": "Datapoint",
+          "description": "Numero del datapoint (1-255)."
+        },
+        "value": {
+          "name": "Valore",
+          "description": "Valore da scrivere (numero, true/false o testo)."
+        }
+      }
+    },
+    "send_cloud_command": {
+      "name": "Invia comando cloud",
+      "description": "Invia un comando al feeder tramite il cloud Tuya (per test); la risposta del cloud viene restituita.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Feeder",
+          "description": "Facoltativo se c'è un solo feeder."
+        },
+        "code": {
+          "name": "Codice",
+          "description": "Codice funzione Tuya, es. manual_feed."
+        },
+        "value": {
+          "name": "Valore",
+          "description": "Valore del comando."
+        }
+      }
+    },
+    "feed": {
+      "name": "Eroga cibo",
+      "description": "Fa uscire il cibo. Senza 'porzioni' usa il valore dell'entità Porzioni.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Feeder",
+          "description": "Facoltativo se c'è un solo feeder."
+        },
+        "portions": {
+          "name": "Porzioni",
+          "description": "Numero di porzioni (1-10)."
+        }
+      }
+    },
+    "set_meal_plan": {
+      "name": "Imposta programmazione pasti",
+      "description": "Sostituisce la programmazione salvata nel feeder (che poi eroga da solo, anche senza Home Assistant).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Feeder",
+          "description": "Facoltativo se c'è un solo feeder."
+        },
+        "meals": {
+          "name": "Pasti",
+          "description": "Elenco dei pasti: orario (HH:MM), porzioni, giorni facoltativi (mon..sun, predefinito tutti i giorni) ed enabled."
+        }
+      }
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "eu": "Europa",
+        "us": "America",
+        "cn": "Cina",
+        "in": "India"
+      }
+    }
+  }
+}

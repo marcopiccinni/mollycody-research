@@ -1,0 +1,19 @@
+{
+  "domain": "mollycody_feeder",
+  "name": "Molly&Cody Smart Feeder",
+  "after_dependencies": [
+    "tuya"
+  ],
+  "codeowners": [
+    "@marcopiccinni"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/marcopiccinni/mollycody-research",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/marcopiccinni/mollycody-research/issues",
+  "requirements": [
+    "tinytuya>=1.15.0"
+  ],
+  "version": "0.3.0"
+}
