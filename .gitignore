@@ -1,0 +1,7 @@
+secrets.env
+*.apk
+captures/
+__pycache__/
+.venv/
+.venv16/
+session.json
