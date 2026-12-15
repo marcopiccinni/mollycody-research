@@ -51,3 +51,44 @@ repo **pubblico** `ha-mollycody-feeder`; i due sono separati apposta.
 - `tools/extract_keys/` (run.sh + extract.py + hooks.js): one-click per riestrarre e **verificare** le chiavi se un aggiornamento dell'app le cambia. Testato: riproduce le chiavi attuali.
 - 13 test verdi (incl. vettori reali di firma/cifratura). Camera via account = da fare (P2P, serve il feeder reale).
 - Vedi [README.md](README.md) per installazione, configurazione e uso.
+
+## Camera (audio/video + talk-back) — traccia di reversing per la fase 2
+
+Scoperta chiave: il feeder NON usa un P2P proprietario da ricostruire da zero. Le
+camere Tuya "IPC" usano **WebRTC con signalling su MQTT** (lo stack "jarvis"), e
+questo protocollo è **già implementato, open source, in go2rtc** (`pkg/tuya`,
+`internal/tuya`). go2rtc è anche il motore che fornisce il **talk-back nativo di
+Home Assistant** (go2rtc è integrato in HA dal 2024.11; l'audio bidirezionale passa
+da WebRTC con backchannel). Quindi l'obiettivo "talk-back compatibile con la feature
+nativa di HA" = **rendere il feeder una sorgente go2rtc**.
+
+### Cosa fa go2rtc per le camere Tuya (riferimento verificato dal codice)
+Flusso "Smart API" (host `*.ismartlife.me`, quello che go2rtc raccomanda):
+1. `POST /api/login/token` → `{token, publicKey, exponent, pbKey}`; password cifrata RSA con `pbKey`.
+2. `POST /api/private/email/login` (o `/phone/login`) → `result.domain.{mobileMqttsUrl, mqttsPort}` (broker `ssl://host:port`).
+3. `POST /api/jarvis/config` `{devId, clientTraceId}` → `skill` (codec), `auth`, `motoId`, `localKey`, `p2pConfig.ices` (ICE/TURN), `supportsWebrtc`, `audioAttributes` (`call_mode` 1=one-way/2=two-way, `hardware_capability` 1=mic/2=speaker).
+4. `POST /api/jarvis/mqtt` → `{msid, password}`. clientId/username = `web_<msid>`; publish `/av/moto/moto_id/u/{deviceId}` (sostituendo `motoId`), subscribe `/av/u/<msid>`.
+5. **WebRTC su MQTT** (envelope `{protocol, pv:"2.2", t, data:{header:{type,from,to,sessionid,moto_id}, msg}}`):
+   - `offer` (protocol 302): audio `sendrecv` PRIMA del video `recvonly` (altrimenti Tuya manda SDP corrotto), righe `a=extmap` rimosse (il device accetta ≤8 KB di JSON), `token`=ICE servers.
+   - `candidate` (302), `answer` in arrivo, `resolution` (312) per HD, `disconnect` (302).
+   - H.264 → RTP sulle track normali. H.265 → DataChannel `fmp4Stream` (handshake `codec`/`start`/`recv`/`complete`, pacchetti RTP instradati per SSRC).
+6. **Talk-back**: RTP sulla stessa m-line audio `sendrecv` dell'offer (nessun DataChannel in H.264). Packetizer Tuya specifico: payload fissi da **240 byte** (30 ms G.711), `Marker:true`; frame da 20 ms danno ~4 s di ritardo, ≥320 byte non funzionano. Codec audio dallo `skill` (`codecType`: 101 PCML, 105 PCMU, 106 PCMA, 102-104 AAC, 109 MP3).
+
+### Perché l'account Molly&Cody non funziona con go2rtc così com'è
+go2rtc supporta solo gli host `*.ismartlife.me` e il login `/api/private/*/login` (nessun appKey/sign): è il flusso dell'app **Tuya Smart**, non quello degli account **Smart Life / white-label**. Il nostro è white-label (host `a1.tuyaeu.com`, firma HMAC + AES-GCM, già reversati). **Differisce solo il layer di account/allocazione**; tutto ciò che viene dopo (config webrtc, MQTT, signalling WebRTC, talk-back) è identico.
+
+### Cosa catturare col feeder reale (Frida, aprendo la camera live nell'app)
+Trovare, sulla **nostra** API mobile (azioni `a=...` su `api.json`), gli equivalenti di:
+- `/api/jarvis/config` → l'azione che restituisce `skill`/`motoId`/`auth`/`p2pConfig.ices`/`localKey` (candidati: `*.ipc.*`, `*.webrtc.*`, config IPC);
+- `/api/jarvis/mqtt` → l'azione che restituisce `msid`/`password` MQTT, più broker MQTT (`mobileMqttsUrl`) e topic;
+- l'envelope di signalling pubblicato/ricevuto su MQTT (confermare `protocol` 302/312 e `pv`), e i `codecType` audio/video dello `skill`.
+Verificare `audioAttributes.call_mode==2` e `hardware_capability` (mic+speaker) per il talk-back.
+
+### Architettura d'integrazione proposta (per la fase 2)
+Massimo riuso: **estendere/forkare `pkg/tuya` di go2rtc** aggiungendo il login white-label (nostri host + HMAC/AES) e mappando le nostre azioni su `config`/`mqtt`; da lì go2rtc fa già WebRTC + backchannel. HA punta a quella sorgente go2rtc → la camera entity ha **audio, video e talk-back nativo** senza plumbing audio custom. Verificare la licenza di go2rtc (MIT) prima di riusarne il codice. Alternativa: implementare il signalling in Python nell'integrazione e passare a go2rtc una sorgente pronta — più codice e duplica ciò che go2rtc già fa.
+
+### Riferimenti
+- go2rtc `pkg/tuya` (`client.go`, `smart_api.go`, `cloud_api.go`, `mqtt.go`): implementazione WebRTC/MQTT Tuya.
+- go2rtc README → sezione sorgente **Tuya** (host per regione, due-vie, limitazione Smart Life).
+- `tuya/webrtc-demo-go` (demo ufficiale WebRTC Tuya, citata dal README di `pkg/tuya`).
+- aventproxy (camere Philips Avent su Tuya): bridge RTSP da reversing della SDK mobile, metodologia in `WHITEPAPER.md`.
