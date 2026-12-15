@@ -40,3 +40,11 @@ Verificato contro 122 firme e 200 chiavi catturate, e dal vivo con `mc_client.py
 - Case: `m.life.home.space.list@1.0`; dispositivi: `m.life.my.group.device.list@2.2 {gid}`.
 - Protezioni app: PairIP licensecheck, anti-root `com.thingclips.app.Dead`, processo `:monitor` separato (serve `frida/runner.py` con spawn gating).
 - **Login dal vivo OK** (`python3 mc_client.py login --email ...`): il login restituisce `mobileApiUrl=https://a1.tuyaeu.com`; le chiamate di sessione (case, dispositivi, cifrate con ecode) funzionano anche lì. → Fase 1 conclusa: GO tecnico.
+
+## Integrazione (fase 3 iniziale)
+Ramo `feature/mollycody-account` su github.com/marcopiccinni/ha-mollycody-feeder (v0.3.0):
+- `mc_api.py`: client async del protocollo (porta di `mc_client.py`); `app_keys.json` con l'identità dell'app (scelta utente: chiavi dentro l'integrazione, uguali per tutti).
+- `meal_plan.py` + servizio `set_meal_plan` (DP 207), `feed` async con fallback cloud (`smartlife.m.device.dp.publish`).
+- config flow a menu (account / Tuya), reauth.
+- `tools/extract_keys/` (run.sh + extract.py + hooks.js): one-click per riestrarre e **verificare** le chiavi se un aggiornamento dell'app le cambia. Testato: riproduce le chiavi attuali.
+- 13 test verdi (incl. vettori reali di firma/cifratura). Camera via account = da fare (P2P, serve il feeder reale).
