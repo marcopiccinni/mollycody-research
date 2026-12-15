@@ -74,6 +74,7 @@ PLATFORMS: list[Platform] = [
     Platform.EVENT,
     Platform.NUMBER,
     Platform.SENSOR,
+    Platform.TIME,
 ]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 

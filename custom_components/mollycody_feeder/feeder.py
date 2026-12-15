@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time as dtime
 import asyncio
 import time
 from typing import Any
@@ -46,6 +46,8 @@ FEED_WAIT_LOCAL_GRACE = 5.0
 # Local and cloud deliver the same report: ignore duplicates within this window.
 DUPLICATE_WINDOW = 10.0
 FULL_STATUS_MIN_KEYS = 4
+# Editable meal slots exposed to the UI (time + portions per slot).
+MEAL_SLOTS = 6
 
 
 @dataclass
@@ -89,6 +91,11 @@ class Feeder:
         self.last_source: str | None = None
         self._last_command: float | None = None
         self.portions_setting = 1
+        # Editable meal slots (time + portions). Home Assistant is the editor
+        # master: slots are seeded from the feeder once, then push to DP 207.
+        self._slot_time: list[tuple[int, int] | None] = [None] * MEAL_SLOTS
+        self._slot_portions: list[int] = [0] * MEAL_SLOTS
+        self._slots_seeded = False
         # Total portions dispensed in the current local day (all sources).
         self._food_today = 0
         self._food_today_date: date | None = None
@@ -210,6 +217,61 @@ class Feeder:
         if len(meals) > meal_plan.MAX_MEALS:
             raise RuntimeError(f"massimo {meal_plan.MAX_MEALS} pasti")
         await self.async_set_dps({DP_MEAL_PLAN: meal_plan.encode(meals)})
+
+    # --- Editable meal slots (UI editor) -------------------------------------
+
+    def _seed_slots_from_plan(self) -> bool:
+        meals = self.meal_plan
+        if meals is None:
+            return False
+        ordered = sorted(meals, key=lambda m: (m.hour, m.minute))
+        for i in range(MEAL_SLOTS):
+            if i < len(ordered):
+                meal = ordered[i]
+                self._slot_time[i] = (meal.hour, meal.minute)
+                self._slot_portions[i] = meal.portions if meal.enabled else 0
+            else:
+                self._slot_time[i] = None
+                self._slot_portions[i] = 0
+        return True
+
+    def ensure_slots_seeded(self) -> None:
+        """Fill the slots from the feeder plan once, if not set by the user yet."""
+        if not self._slots_seeded and self._seed_slots_from_plan():
+            self._slots_seeded = True
+
+    def slot_time(self, index: int) -> dtime | None:
+        self.ensure_slots_seeded()
+        value = self._slot_time[index]
+        return dtime(value[0], value[1]) if value else None
+
+    def slot_portions(self, index: int) -> int:
+        self.ensure_slots_seeded()
+        return self._slot_portions[index]
+
+    def set_slot_time(self, index: int, value: dtime | None) -> None:
+        self._slots_seeded = True
+        self._slot_time[index] = (value.hour, value.minute) if value else None
+
+    def set_slot_portions(self, index: int, value: int) -> None:
+        self._slots_seeded = True
+        self._slot_portions[index] = max(0, min(int(value), self.max_portions))
+
+    async def async_apply_slots(self) -> None:
+        """Rebuild DP 207 from the slots (daily meals; portions 0 = slot off)."""
+        meals = [
+            meal_plan.Meal(
+                days=meal_plan.EVERY_DAY,
+                hour=self._slot_time[i][0],
+                minute=self._slot_time[i][1],
+                portions=self._slot_portions[i],
+                enabled=True,
+            )
+            for i in range(MEAL_SLOTS)
+            if self._slot_time[i] is not None and self._slot_portions[i] > 0
+        ]
+        meals.sort(key=lambda m: (m.hour, m.minute))
+        await self.async_set_meal_plan(meals)
 
     def feed(self, portions: int) -> int:
         """Dispense ``portions`` portions over LAN now (DP 201)."""

@@ -219,6 +219,21 @@ async def test_account_setup_feed_and_meal_plan(hass: HomeAssistant, fake_tinytu
     assert hass.states.get(f"sensor.{P}_next_feed_portions").state == "2"
     assert hass.states.get(f"sensor.{P}_next_planned_feed").attributes["portions"] == 2
 
+    # Meal-slot editor: slots are seeded from the plan (07:00 x2, 13:00 off, 19:00 x2).
+    assert hass.states.get(f"time.{P}_meal_1_time").state == "07:00:00"
+    assert hass.states.get(f"number.{P}_meal_1_portions").state == "2"
+    assert hass.states.get(f"number.{P}_meal_2_portions").state == "0"  # 13:00 disabled
+    # Add a meal in an empty slot: set time then portions -> schedule rewritten.
+    await hass.services.async_call(
+        "time", "set_value", {"entity_id": f"time.{P}_meal_4_time", "time": "06:30:00"}, blocking=True
+    )
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": f"number.{P}_meal_4_portions", "value": 1}, blocking=True
+    )
+    await _wait_for(
+        lambda: (207, "7f06300110000007f07000210000007f1900021000000") in device.sent
+    )
+
     await hass.services.async_call(
         DOMAIN,
         "set_meal_plan",

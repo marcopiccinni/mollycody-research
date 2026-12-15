@@ -112,6 +112,9 @@
     "number": {
       "portions": {
         "name": "Portions"
+      },
+      "meal_slot_portions": {
+        "name": "Meal {slot} portions"
       }
     },
     "event": {
@@ -124,6 +127,11 @@
             }
           }
         }
+      }
+    },
+    "time": {
+      "meal_slot_time": {
+        "name": "Meal {slot} time"
       }
     }
   },

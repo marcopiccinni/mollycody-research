@@ -66,6 +66,7 @@ La password **non viene salvata**: si conserva solo la sua impronta, per rinnova
 | **Eroga** (pulsante) | fa uscire il cibo, nella quantità di *Porzioni* |
 | **Porzioni** (numero) | porzioni usate dal pulsante *Eroga* (1–10) |
 | **Programmazione pasti** (sensore) | pasti attivi; negli attributi orari, giorni e porzioni |
+| **Pasto 1–6 ora** / **Pasto 1–6 porzioni** | editor della programmazione da UI (porzioni 0 = slot spento) |
 | **Pasto erogato** (evento) | a ogni erogazione (programmata / tasto / HA) |
 | **Porzioni ultimo pasto**, **Origine ultimo pasto**, **Ultima erogazione** | dettagli dell'ultimo pasto |
 | **Prossimo pasto programmato**, **Porzioni prossimo pasto** | prossimo pasto previsto dalla programmazione (orario e porzioni) |
@@ -93,7 +94,33 @@ Se la rete locale non risponde, il comando passa dal cloud Molly&Cody.
 
 ## Programmazione dei pasti
 
-Il feeder eroga **da solo** agli orari della sua programmazione interna, anche a HA spento. La gestisci dall'app Molly&Cody oppure da HA con **`mollycody_feeder.set_meal_plan`**, che **sostituisce** l'intera programmazione:
+Il feeder eroga **da solo** agli orari della sua programmazione interna, anche a HA spento. Da HA la modifichi in due modi.
+
+### Editor da interfaccia (consigliato)
+
+L'integrazione espone **6 slot pasto**, ognuno con due entità modificabili:
+
+- **Pasto N ora** (entità *ora*) — l'orario del pasto;
+- **Pasto N porzioni** (entità *numero*, 0–10) — le porzioni; **0 = slot spento**.
+
+Cambiando un'entità, l'intera programmazione interna (giornaliera) viene riscritta sul feeder. Gli slot si **auto-popolano** leggendo la programmazione attuale del dispositivo. Esempio di card Lovelace:
+
+```yaml
+type: entities
+title: Programmazione pasti
+entities:
+  - entity: time.feeder_pasto_1_ora
+  - entity: number.feeder_pasto_1_porzioni
+  - entity: time.feeder_pasto_2_ora
+  - entity: number.feeder_pasto_2_porzioni
+  # ...fino a Pasto 6
+```
+
+(adatta gli `entity_id` a quelli del tuo feeder). L'editor a slot gestisce pasti **giornalieri**; per pasti su **giorni specifici** usa il servizio qui sotto.
+
+### Servizio (giorni specifici / automazioni)
+
+**`mollycody_feeder.set_meal_plan`** **sostituisce** l'intera programmazione e permette i giorni:
 
 ```yaml
 action: mollycody_feeder.set_meal_plan
@@ -106,7 +133,9 @@ data:
       days: ["mon", "tue", "wed", "thu", "fri"]   # facoltativo, default tutti i giorni
 ```
 
-> Usa **un solo** metodo: o le automazioni di HA, o la programmazione interna del feeder (app o `set_meal_plan`). Gli stessi orari in due posti fanno uscire il cibo due volte.
+> **Un solo "padrone" degli orari.** Modifica la programmazione **o** da HA (editor/servizio) **o** dall'app Molly&Cody, non da entrambi: l'ultimo che scrive vince. E non mettere lo stesso orario sia nella programmazione interna sia in un'automazione `feed`, o il cibo esce due volte.
+
+> ⚠️ **Scrittura DP 207 non ancora verificata sul feeder reale.** La decodifica del formato è confermata, ma l'accettazione della scrittura da parte del dispositivo va collaudata (fase 2): fai la prima prova con un solo pasto a un orario vicino e controlla che app e feeder mostrino la nuova tabella.
 
 ## Telecamera
 

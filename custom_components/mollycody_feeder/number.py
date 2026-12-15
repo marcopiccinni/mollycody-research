@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from homeassistant.components.number import NumberMode, RestoreNumber
+from homeassistant.components.number import NumberEntity, NumberMode, RestoreNumber
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import FeederConfigEntry
 from .entity import FeederEntity
+from .feeder import MEAL_SLOTS, Feeder
 
 
 async def async_setup_entry(
@@ -17,7 +18,11 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime = entry.runtime_data
-    async_add_entities([PortionsNumber(runtime.explorer, runtime.feeder)])
+    entities: list[FeederEntity] = [PortionsNumber(runtime.explorer, runtime.feeder)]
+    entities += [
+        MealSlotPortions(runtime.explorer, runtime.feeder, i) for i in range(MEAL_SLOTS)
+    ]
+    async_add_entities(entities)
 
 
 class PortionsNumber(FeederEntity, RestoreNumber):
@@ -49,4 +54,35 @@ class PortionsNumber(FeederEntity, RestoreNumber):
 
     async def async_set_native_value(self, value: float) -> None:
         self._feeder.portions_setting = max(1, int(value))
+        self.async_write_ha_state()
+
+
+class MealSlotPortions(FeederEntity, NumberEntity):
+    """Portions of one meal slot (0 = slot off); change it to update the schedule."""
+
+    _attr_icon = "mdi:food-drumstick-outline"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "porzioni"
+
+    def __init__(self, explorer, feeder: Feeder, index: int) -> None:
+        super().__init__(explorer, f"meal_slot_{index}_portions")
+        self._feeder = feeder
+        self._index = index
+        self._attr_translation_key = "meal_slot_portions"
+        self._attr_translation_placeholders = {"slot": str(index + 1)}
+
+    @property
+    def native_max_value(self) -> float:
+        return self._feeder.max_portions
+
+    @property
+    def native_value(self) -> float:
+        return self._feeder.slot_portions(self._index)
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._feeder.set_slot_portions(self._index, int(value))
+        await self._feeder.async_apply_slots()
         self.async_write_ha_state()
