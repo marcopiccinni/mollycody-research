@@ -68,6 +68,9 @@ La password **non viene salvata**: si conserva solo la sua impronta, per rinnova
 | **Programmazione pasti** (sensore) | pasti attivi; negli attributi orari, giorni e porzioni |
 | **Pasto erogato** (evento) | a ogni erogazione (programmata / tasto / HA) |
 | **Porzioni ultimo pasto**, **Origine ultimo pasto**, **Ultima erogazione** | dettagli dell'ultimo pasto |
+| **Prossimo pasto programmato**, **Porzioni prossimo pasto** | prossimo pasto previsto dalla programmazione (orario e porzioni) |
+| **Cibo erogato oggi** | porzioni erogate oggi, contando **tutti** i pasti: programmati, da tasto, da HA, da app |
+| **Cibo previsto oggi** | porzioni che la programmazione prevede per l'intera giornata (attributi: erogate e rimanenti) |
 | Diagnostica | connessione locale, datapoint grezzi, ultima variazione |
 
 ## Erogazione

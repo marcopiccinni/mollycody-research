@@ -4,10 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity
+from datetime import date
+
+from homeassistant.components.sensor import (
+    RestoreSensor,
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import FeederConfigEntry
 from .entity import FeederEntity
@@ -29,6 +37,10 @@ async def async_setup_entry(
             LastMealPortions(explorer, feeder),
             LastMealSource(explorer, feeder),
             LastFeedTime(explorer, feeder),
+            NextFeedTime(explorer, feeder),
+            NextFeedPortions(explorer, feeder),
+            FoodDispensedToday(explorer, feeder),
+            FoodPlannedToday(explorer, feeder),
             MealPlan(explorer, feeder),
             RawDps(explorer, "local_dps", local=True),
             RawDps(explorer, "cloud_dps", local=False),
@@ -146,6 +158,103 @@ class LastFeedTime(_FeederSensor, RestoreSensor):
     @property
     def native_value(self):
         return self._feeder.last_feed
+
+
+class NextFeedTime(_FeederSensor):
+    """When the feeder's schedule will next dispense food."""
+
+    _attr_icon = "mdi:clock-time-four-outline"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "next_feed")
+
+    @property
+    def native_value(self):
+        nxt = self._feeder.next_meal
+        return nxt[0] if nxt else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        nxt = self._feeder.next_meal
+        meal = nxt[1] if nxt else None
+        return {
+            "portions": meal.portions if meal else None,
+            "time": meal.time if meal else None,
+            "weekdays": meal.weekdays if meal else None,
+        }
+
+
+class NextFeedPortions(_FeederSensor):
+    """Portions the next scheduled meal will dispense."""
+
+    _attr_icon = "mdi:food-drumstick-outline"
+    _attr_native_unit_of_measurement = "porzioni"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "next_feed_portions")
+
+    @property
+    def native_value(self) -> int | None:
+        nxt = self._feeder.next_meal
+        return nxt[1].portions if nxt else None
+
+
+class FoodDispensedToday(_FeederSensor, RestoreSensor):
+    """Portions dispensed so far today, counting every feed (schedule, button, HA, app)."""
+
+    _attr_icon = "mdi:bowl-mix-outline"
+    _attr_native_unit_of_measurement = "porzioni"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "food_today")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        state = await self.async_get_last_state()
+        if last is None or last.native_value is None or state is None:
+            return
+        stored_day = state.attributes.get("day")
+        try:
+            day = date.fromisoformat(stored_day) if stored_day else None
+            value = int(last.native_value)
+        except (TypeError, ValueError):
+            return
+        if day == dt_util.now().date():
+            self._feeder.seed_food_today(value, day)
+
+    @property
+    def native_value(self) -> int:
+        return self._feeder.food_dispensed_today
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"day": dt_util.now().date().isoformat()}
+
+
+class FoodPlannedToday(_FeederSensor):
+    """Portions the schedule plans for the whole current day."""
+
+    _attr_icon = "mdi:bowl-outline"
+    _attr_native_unit_of_measurement = "porzioni"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "food_planned_today")
+
+    @property
+    def native_value(self) -> int | None:
+        return self._feeder.planned_food_today
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        planned = self._feeder.planned_food_today
+        dispensed = self._feeder.food_dispensed_today
+        remaining = None if planned is None else max(planned - dispensed, 0)
+        return {"dispensed_today": dispensed, "remaining_today": remaining}
 
 
 class MealPlan(_FeederSensor):

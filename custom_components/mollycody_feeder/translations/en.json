@@ -88,6 +88,18 @@
       "last_feed": {
         "name": "Last feed"
       },
+      "next_feed": {
+        "name": "Next planned feed"
+      },
+      "next_feed_portions": {
+        "name": "Next feed portions"
+      },
+      "food_today": {
+        "name": "Food dispensed today"
+      },
+      "food_planned_today": {
+        "name": "Food planned today"
+      },
       "meal_plan": {
         "name": "Meal plan"
       }

@@ -212,6 +212,13 @@ async def test_account_setup_feed_and_meal_plan(hass: HomeAssistant, fake_tinytu
     await _wait_for(lambda: hass.states.get(f"sensor.{P}_last_meal_source").state == "home_assistant")
     assert hass.states.get(f"event.{P}_meal_dispensed").attributes["source"] == "home_assistant"
 
+    # Dispensed-today counts every feed; planned-today comes from the schedule.
+    await _wait_for(lambda: hass.states.get(f"sensor.{P}_food_dispensed_today").state == "3")
+    assert hass.states.get(f"sensor.{P}_food_planned_today").state == "4"
+    assert hass.states.get(f"sensor.{P}_food_planned_today").attributes["remaining_today"] == 1
+    assert hass.states.get(f"sensor.{P}_next_feed_portions").state == "2"
+    assert hass.states.get(f"sensor.{P}_next_planned_feed").attributes["portions"] == 2
+
     await hass.services.async_call(
         DOMAIN,
         "set_meal_plan",

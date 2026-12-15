@@ -17,6 +17,7 @@ weekday bit order follows the Tuya pet feeder convention.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from datetime import datetime, time, timedelta
 
 ENTRY_LEN = 15
 EVERY_DAY = 0x7F
@@ -94,3 +95,30 @@ def parse_days(days: list[str] | None) -> int:
     for day in days:
         mask |= 1 << WEEKDAYS.index(day.lower()[:3])
     return mask
+
+
+def enabled_meals_for(meals: list[Meal], weekday: int) -> list[Meal]:
+    """Enabled meals scheduled for a weekday (0 = Monday ... 6 = Sunday)."""
+    return [m for m in meals if m.enabled and m.days & (1 << weekday)]
+
+
+def planned_portions(meals: list[Meal], weekday: int) -> int:
+    """Total portions planned for a whole weekday."""
+    return sum(m.portions for m in enabled_meals_for(meals, weekday))
+
+
+def next_meal(meals: list[Meal], now: datetime) -> tuple[datetime, Meal] | None:
+    """Next enabled meal strictly after ``now`` (timezone-aware local time)."""
+    best: tuple[datetime, Meal] | None = None
+    for offset in range(8):
+        day = now.date() + timedelta(days=offset)
+        weekday = day.weekday()
+        for meal in meals:
+            if not meal.enabled or not (meal.days & (1 << weekday)):
+                continue
+            when = datetime.combine(day, time(meal.hour, meal.minute), tzinfo=now.tzinfo)
+            if when > now and (best is None or when < best[0]):
+                best = (when, meal)
+        if best is not None and best[0].date() == day:
+            break
+    return best

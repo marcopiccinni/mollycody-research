@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 import asyncio
 import time
 from typing import Any
@@ -89,6 +89,9 @@ class Feeder:
         self.last_source: str | None = None
         self._last_command: float | None = None
         self.portions_setting = 1
+        # Total portions dispensed in the current local day (all sources).
+        self._food_today = 0
+        self._food_today_date: date | None = None
         self._feed_listeners: set[Callable[[FeedReport], None]] = set()
         self._last_event_key: tuple[int, float] | None = None
         explorer.report_hooks.append(self._on_report)
@@ -129,6 +132,34 @@ class Feeder:
     @property
     def meal_plan(self) -> list[meal_plan.Meal] | None:
         return meal_plan.decode(self.meal_plan_raw)
+
+    @property
+    def next_meal(self) -> tuple[datetime, meal_plan.Meal] | None:
+        """(datetime, Meal) of the next scheduled meal, from the plan."""
+        meals = self.meal_plan
+        if not meals:
+            return None
+        return meal_plan.next_meal(meals, dt_util.now())
+
+    @property
+    def planned_food_today(self) -> int | None:
+        """Total portions the schedule plans for the whole current day."""
+        meals = self.meal_plan
+        if meals is None:
+            return None
+        return meal_plan.planned_portions(meals, dt_util.now().weekday())
+
+    @property
+    def food_dispensed_today(self) -> int:
+        """Portions dispensed so far today, counting every feed (any source)."""
+        if self._food_today_date != dt_util.now().date():
+            return 0
+        return self._food_today
+
+    def seed_food_today(self, portions: int, day: date) -> None:
+        """Restore today's dispensed total after a restart."""
+        self._food_today = portions
+        self._food_today_date = day
 
     @property
     def available(self) -> bool:
@@ -240,6 +271,11 @@ class Feeder:
         self.last_source = source
         self.last_report = report
         self.last_feed = dt_util.utcnow()
+        today = dt_util.now().date()
+        if self._food_today_date != today:
+            self._food_today_date = today
+            self._food_today = 0
+        self._food_today += report.portions
         for listener in list(self._feed_listeners):
             listener(report)
         self.explorer.notify()

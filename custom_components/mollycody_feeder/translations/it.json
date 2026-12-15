@@ -88,6 +88,18 @@
       "last_feed": {
         "name": "Ultima erogazione"
       },
+      "next_feed": {
+        "name": "Prossimo pasto programmato"
+      },
+      "next_feed_portions": {
+        "name": "Porzioni prossimo pasto"
+      },
+      "food_today": {
+        "name": "Cibo erogato oggi"
+      },
+      "food_planned_today": {
+        "name": "Cibo previsto oggi"
+      },
       "meal_plan": {
         "name": "Programmazione pasti"
       }
