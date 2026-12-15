@@ -206,6 +206,12 @@ async def test_account_setup_feed_and_meal_plan(hass: HomeAssistant, fake_tinytu
     await hass.services.async_call(DOMAIN, "feed", {"portions": 3}, blocking=True)
     await _wait_for(lambda: (201, 3) in device.sent)
 
+    # The feeder reports the HA-triggered feed with a remote source code (0x01);
+    # within the command window it must be attributed to Home Assistant.
+    fake_tinytuya.pushes.append({"201": 3, "206": (0x01 << 16) | (3 << 8)})
+    await _wait_for(lambda: hass.states.get(f"sensor.{P}_last_meal_source").state == "home_assistant")
+    assert hass.states.get(f"event.{P}_meal_dispensed").attributes["source"] == "home_assistant"
+
     await hass.services.async_call(
         DOMAIN,
         "set_meal_plan",

@@ -81,7 +81,8 @@
         "state": {
           "schedule": "Schedule",
           "button": "Feeder button",
-          "other": "Other"
+          "home_assistant": "Home Assistant",
+          "remote": "Remote command (app)"
         }
       },
       "last_feed": {

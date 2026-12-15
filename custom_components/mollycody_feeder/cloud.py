@@ -88,12 +88,17 @@ class CloudTap:
             self._explorer.record_cloud_message(msg)
             dps: dict[str, Any] = {}
             for item in data.get("status") or []:
-                if not isinstance(item, dict) or "value" not in item:
+                if not isinstance(item, dict):
                     continue
-                if "dpId" in item:
+                if "value" in item and "dpId" in item:
                     dps[str(item["dpId"])] = item["value"]
-                elif "code" in item:
+                elif "value" in item and "code" in item:
                     dps[str(item["code"])] = item["value"]
+                else:
+                    # Raw report format seen on this feeder: {"206": 196864}
+                    for key, value in item.items():
+                        if key not in ("t", "dataId"):
+                            dps[str(key)] = value
             if dps:
                 self._explorer.record("cloud", dps)
             else:

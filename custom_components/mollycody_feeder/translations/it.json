@@ -81,7 +81,8 @@
         "state": {
           "schedule": "Programmato",
           "button": "Tasto sul feeder",
-          "other": "Altro"
+          "home_assistant": "Home Assistant",
+          "remote": "Comando remoto (app)"
         }
       },
       "last_feed": {

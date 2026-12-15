@@ -19,6 +19,13 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from .const import MAX_CHANGES, MAX_CLOUD_MESSAGES, MAX_VALUE_LEN
 
 _MISSING = object()
+# Camera pictures/event payloads: long base64 strings, not useful in the log.
+MEDIA_MIN_LEN = 100
+
+
+def is_media(value: Any) -> bool:
+    """True for long string payloads (camera pictures, event messages)."""
+    return isinstance(value, str) and len(value) >= MEDIA_MIN_LEN
 
 
 def short(value: Any) -> Any:
@@ -49,6 +56,8 @@ class FeederExplorer:
         self.cloud_dps: dict[str, Any] = {}
         self.changes: deque[dict[str, Any]] = deque(maxlen=MAX_CHANGES)
         self.cloud_messages: deque[dict[str, Any]] = deque(maxlen=MAX_CLOUD_MESSAGES)
+        # Latest full value of each media DP (camera pictures), for analysis.
+        self.media_latest: dict[str, dict[str, Any]] = {}
 
         self.local_connected = False
         self.local_ip: str | None = None
@@ -94,6 +103,8 @@ class FeederExplorer:
         with self._lock:
             for key, value in dps.items():
                 dp = str(key)
+                if is_media(value):
+                    self.media_latest[dp] = {"time": now, "source": source, "value": value}
                 old = target.get(dp, _MISSING)
                 if old == value:
                     continue
@@ -106,6 +117,7 @@ class FeederExplorer:
                         "dp": dp,
                         "old": None if old is _MISSING else short(old),
                         "new": short(value),
+                        "media": is_media(value),
                     }
                 )
         if changed:
@@ -137,9 +149,18 @@ class FeederExplorer:
 
     @property
     def last_change(self) -> dict[str, Any] | None:
-        """Most recent DP change."""
+        """Most recent DP change, ignoring camera media payloads."""
         with self._lock:
-            return self.changes[-1] if self.changes else None
+            for change in reversed(self.changes):
+                if not change.get("media"):
+                    return change
+            return None
+
+    def useful_changes(self, limit: int) -> list[dict[str, Any]]:
+        """Most recent non-media changes."""
+        with self._lock:
+            useful = [change for change in self.changes if not change.get("media")]
+        return useful[-limit:]
 
     def snapshot(self) -> dict[str, Any]:
         """Everything, for diagnostics."""
@@ -159,6 +180,7 @@ class FeederExplorer:
                 "changes": list(self.changes),
                 "cloud_messages": list(self.cloud_messages),
                 "last_command": self.last_command,
+                "media_latest": dict(self.media_latest),
             }
 
 

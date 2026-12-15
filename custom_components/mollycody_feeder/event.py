@@ -40,7 +40,7 @@ class FeedEvent(FeederEntity, EventEntity):
             "fed",
             {
                 "portions": report.portions,
-                "source": report.source,
+                "source": self._feeder.last_source or report.source,
                 "source_code": report.source_code,
                 "result": report.result,
             },

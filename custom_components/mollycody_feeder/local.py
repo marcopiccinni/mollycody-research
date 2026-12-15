@@ -20,6 +20,8 @@ from .explorer import FeederExplorer
 _LOGGER = logging.getLogger(__name__)
 
 ERR_TIMEOUT = "902"
+# Commands older than this are dropped (never feed long after the request).
+COMMAND_TTL = 60.0
 
 
 class LocalWorker(threading.Thread):
@@ -37,7 +39,7 @@ class LocalWorker(threading.Thread):
         self._local_key = local_key
         self._manual_host = host or None
         self._stop_event = threading.Event()
-        self._commands: queue.Queue[tuple[int, Any]] = queue.Queue()
+        self._commands: queue.Queue[tuple[int, Any, float]] = queue.Queue()
         self._device: Any = None
 
     # ------------------------------------------------------------------ public
@@ -53,7 +55,7 @@ class LocalWorker(threading.Thread):
 
     def set_dp(self, dp: int, value: Any) -> None:
         """Queue a local DP write (processed by the worker thread)."""
-        self._commands.put((dp, value))
+        self._commands.put((dp, value, time.monotonic()))
 
     # ------------------------------------------------------------------ thread
     def run(self) -> None:
@@ -168,9 +170,18 @@ class LocalWorker(threading.Thread):
     def _drain_commands(self, device: Any) -> None:
         while True:
             try:
-                dp, value = self._commands.get_nowait()
+                dp, value, queued_at = self._commands.get_nowait()
             except queue.Empty:
                 return
+            if time.monotonic() - queued_at > COMMAND_TTL:
+                _LOGGER.warning("Dropping stale command DP %s = %r", dp, value)
+                self._explorer.last_command = {
+                    "type": "local",
+                    "dp": dp,
+                    "value": value,
+                    "dropped": "scaduto (feeder non raggiungibile)",
+                }
+                continue
             _LOGGER.info("Local set DP %s = %r", dp, value)
             device.set_value(dp, value, nowait=True)
             self._explorer.last_command = {"type": "local", "dp": dp, "value": value}

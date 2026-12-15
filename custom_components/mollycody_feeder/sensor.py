@@ -12,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import FeederConfigEntry
 from .entity import FeederEntity
 from .explorer import short, short_dict
-from .feeder import DP_MEAL_PLAN, Feeder
+from .feeder import DP_MEAL_PLAN, SOURCE_OPTIONS, Feeder
 
 LAST_CHANGES_IN_ATTRIBUTES = 20
 
@@ -74,7 +74,7 @@ class LastChange(FeederEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        changes = list(self._explorer.changes)[-LAST_CHANGES_IN_ATTRIBUTES:]
+        changes = self._explorer.useful_changes(LAST_CHANGES_IN_ATTRIBUTES)
         return {"recent_changes": changes, "last_command": self._explorer.last_command}
 
 
@@ -88,7 +88,6 @@ class LastMealPortions(_FeederSensor):
     """Portions dispensed by the last meal."""
 
     _attr_icon = "mdi:food-drumstick-outline"
-    _attr_native_unit_of_measurement = "porzioni"
 
     def __init__(self, explorer, feeder: Feeder) -> None:
         super().__init__(explorer, feeder, "last_meal_portions")
@@ -109,19 +108,18 @@ class LastMealPortions(_FeederSensor):
 
 
 class LastMealSource(_FeederSensor):
-    """Who triggered the last meal: schedule, button (or other)."""
+    """Who triggered the last meal: schedule, button, Home Assistant or remote."""
 
     _attr_icon = "mdi:source-branch"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = ["schedule", "button", "other"]
+    _attr_options = SOURCE_OPTIONS
 
     def __init__(self, explorer, feeder: Feeder) -> None:
         super().__init__(explorer, feeder, "last_meal_source")
 
     @property
     def native_value(self) -> str | None:
-        report = self._feeder.current_report
-        return report.source if report else None
+        return self._feeder.current_source
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
