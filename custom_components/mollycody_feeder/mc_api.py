@@ -41,6 +41,13 @@ _LOGGER = logging.getLogger(__name__)
 
 KEYS_FILE = Path(__file__).with_name("app_keys.json")
 
+# App identity defaults (not secret): used when the config entry does not carry
+# them. The signing material (app_key/app_secret/cert_sha256/bmp_key/ch_key) is
+# provided by the user in the config flow (or the local app_keys.json file).
+DEFAULT_PACKAGE = "and.mollycody.app01"
+DEFAULT_APP_VERSION = "1.2.0"
+KEY_FIELDS = ("app_key", "app_secret", "cert_sha256", "bmp_key", "ch_key")
+
 # Regional API endpoints. The login answers with the right one for the account.
 REGIONS = {
     "eu": "https://a1-eu.mollycody.tech",
@@ -87,6 +94,26 @@ class AppKeys:
     def load(cls, path: Path = KEYS_FILE) -> AppKeys:
         data = json.loads(path.read_text())
         return cls(**{name: data[name] for name in cls.__dataclass_fields__})
+
+    @classmethod
+    def from_entry(cls, data: "Mapping[str, Any]") -> AppKeys:
+        """Build from config-entry data (keys entered in the config flow).
+
+        package/app_version fall back to the app defaults; the five signing
+        fields are required. Falls back to the local app_keys.json when the
+        entry does not carry the keys (older installs).
+        """
+        if not all(data.get(name) for name in KEY_FIELDS):
+            return cls.load()
+        return cls(
+            package=data.get("package") or DEFAULT_PACKAGE,
+            app_key=data["app_key"],
+            app_secret=data["app_secret"],
+            cert_sha256=data["cert_sha256"],
+            bmp_key=data["bmp_key"],
+            ch_key=data["ch_key"],
+            app_version=data.get("app_version") or DEFAULT_APP_VERSION,
+        )
 
     @property
     def sign_key(self) -> str:

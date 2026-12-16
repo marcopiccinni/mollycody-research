@@ -50,10 +50,12 @@ Serve HA **2025.6+**.
      cp -r /tmp/mc/custom_components/mollycody_feeder custom_components/ && rm -rf /tmp/mc
    ```
 
-2. **Chiavi dell'app (obbligatorie, locali).** In
+2. **(Facoltativo) Chiavi dell'app in locale.** Le chiavi dell'app ora si
+   inseriscono **direttamente nel config flow** (vedi *Configurazione*) e vengono
+   salvate nella configurazione dell'integrazione. Se preferisci precompilarle, in
    `custom_components/mollycody_feeder/` copia `app_keys.example.json` in
-   `app_keys.json` e compila i valori (vedi *Chiavi dell'app*). Senza questo file
-   l'integrazione non si avvia.
+   `app_keys.json` e compila i valori (vedi *Chiavi dell'app*): il form le mostrerà
+   già compilate.
 3. Riavvia Home Assistant.
 
 ## Configurazione
@@ -62,8 +64,13 @@ Serve HA **2025.6+**.
 Scegli **App Molly&Cody**, poi:
 
 1. **E-mail** e **password** del tuo account Molly&Cody (lo stesso dell'app sul telefono).
-2. **Prefisso internazionale**: Italia `39`. **Regione**: `Europa`.
-3. Scegli il **feeder** dall'elenco. Il campo IP è facoltativo: vuoto = ricerca automatica in rete locale.
+2. **Chiavi dell'app** (`app_key`, `app_secret`, SHA-256 del certificato di firma,
+   `bmp_key`, `chKey`): identificano l'app, sono **uguali per tutti** e si estraggono
+   con [`tools/extract_keys`](tools/extract_keys) (vedi *Chiavi dell'app*). Se hai
+   creato `app_keys.json` in locale sono **già precompilate**. Vengono salvate nella
+   configurazione dell'integrazione (non ti servono a ogni avvio).
+3. **Prefisso internazionale**: Italia `39`. **Regione**: `Europa`.
+4. Scegli il **feeder** dall'elenco. Il campo IP è facoltativo: vuoto = ricerca automatica in rete locale.
 
 La password **non viene salvata**: si conserva solo la sua impronta, per rinnovare la sessione quando scade. La local key del feeder viene recuperata da sola. Puoi tenere l'app sul telefono collegata **insieme** a Home Assistant.
 
@@ -155,12 +162,22 @@ telecamera nell'app Molly&Cody, mentre erogazione e pasti sono in HA.
 
 ## Chiavi dell'app
 
-L'identità dell'app (uguale per tutti gli utenti) va in
-`custom_components/mollycody_feeder/app_keys.json`, **gitignorato** (non finisce nel
-repo). Copia `app_keys.example.json` in `app_keys.json` e inserisci i valori estratti
-con [`tools/extract_keys`](tools/extract_keys/README.md) (richiede emulatore + Frida;
-vedi [`RESEARCH.md`](RESEARCH.md)). Se un aggiornamento dell'app cambia le chiavi e
-l'accesso smette di funzionare, riestraile.
+L'identità dell'app (`app_key`, `app_secret`, SHA-256 del certificato, `bmp_key`,
+`chKey`) è **uguale per tutti gli utenti** e si estrae con
+[`tools/extract_keys`](tools/extract_keys/README.md) (richiede emulatore + Frida; vedi
+[`RESEARCH.md`](RESEARCH.md)). `package` e `app_version` sono fissi nell'integrazione.
+
+Due modi per fornirle, equivalenti:
+
+- **Nel config flow** (consigliato): le inserisci quando aggiungi l'integrazione e
+  restano salvate nella configurazione dell'entry. Niente file da gestire.
+- **File locale** `custom_components/mollycody_feeder/app_keys.json` (**gitignorato**,
+  non finisce nel repo): copia `app_keys.example.json` in `app_keys.json` e inserisci i
+  valori. Se presente, il config flow le mostra **già precompilate**; è anche il
+  fallback per le installazioni fatte prima che il form chiedesse le chiavi.
+
+Se un aggiornamento dell'app cambia le chiavi e l'accesso smette di funzionare,
+riestraile e reinseriscile (config flow → *Riconfigura*, oppure aggiorna il file).
 
 ## Privacy
 

@@ -23,6 +23,13 @@ CONF_API_DEVICE_ID = "api_device_id"
 CONF_LOCAL_KEY = "local_key"
 CONF_NAME = "name"
 CONF_PRODUCT_ID = "product_id"
+# App signing keys (entered in the config flow, stored in the entry).
+CONF_APP_KEY = "app_key"
+CONF_APP_SECRET = "app_secret"
+CONF_CERT_SHA256 = "cert_sha256"
+CONF_BMP_KEY = "bmp_key"
+CONF_CH_KEY = "ch_key"
+APP_KEY_FIELDS = (CONF_APP_KEY, CONF_APP_SECRET, CONF_CERT_SHA256, CONF_BMP_KEY, CONF_CH_KEY)
 
 # How many DP changes / raw cloud messages to keep for diagnostics.
 MAX_CHANGES = 200

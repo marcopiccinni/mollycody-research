@@ -288,7 +288,7 @@ async def _async_setup_account(hass: HomeAssistant, entry: FeederConfigEntry) ->
     """Feeder paired to the Molly&Cody app, reached with the app account."""
     data = entry.data
     device_id: str = data[CONF_DEVICE_ID]
-    keys = await hass.async_add_executor_job(AppKeys.load)
+    keys = await hass.async_add_executor_job(AppKeys.from_entry, data)
     api = MollyCodyApi(
         async_get_clientsession(hass),
         keys,

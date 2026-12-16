@@ -58,6 +58,14 @@ APP_SIGN = "ae0cdb4b16d51e91a1f25de6b5b30d93f0cc51155d358803f7434a60acfa5010"
 APP_REQUEST_ID = "4a5e6bd7-46c4-466f-be50-eb9a00467f1f"
 APP_AES_KEY = "608a63ed419b1b2f"
 
+APP_KEYS_INPUT = {
+    "app_key": EXAMPLE_KEYS.app_key,
+    "app_secret": EXAMPLE_KEYS.app_secret,
+    "cert_sha256": EXAMPLE_KEYS.cert_sha256,
+    "bmp_key": EXAMPLE_KEYS.bmp_key,
+    "ch_key": EXAMPLE_KEYS.ch_key,
+}
+
 ACCOUNT_DATA = {
     "source": "account",
     "email": "user@example.com",
@@ -71,6 +79,7 @@ ACCOUNT_DATA = {
     "product_id": "pid",
     "local_key": LOCAL_KEY,
     "host": "",
+    **APP_KEYS_INPUT,
 }
 CLOUD_DEVICE = {
     "devId": DEVICE_ID,
@@ -134,7 +143,7 @@ def test_meal_plan() -> None:
 # ---------------------------------------------------------------- config flow
 async def test_account_config_flow(hass: HomeAssistant) -> None:
     async def fake_login(self, email, pw_hash, country):
-        assert pw_hash == hashlib.md5(b"secret").hexdigest()
+        assert pw_hash == hashlib.md5(b"pw_cleartext_123").hexdigest()
         self.user = Session(sid="sid", ecode="ec", host="https://a1.tuyaeu.com")
         return self.user
 
@@ -156,7 +165,8 @@ async def test_account_config_flow(hass: HomeAssistant) -> None:
         assert result["step_id"] == "account"
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {"email": "user@example.com", "password": "secret", "country_code": "39", "region": "eu"},
+            {"email": "user@example.com", "password": "pw_cleartext_123",
+             "country_code": "39", "region": "eu", **APP_KEYS_INPUT},
         )
         assert result["step_id"] == "account_device"
         result = await hass.config_entries.flow.async_configure(
@@ -167,7 +177,8 @@ async def test_account_config_flow(hass: HomeAssistant) -> None:
     assert data["source"] == "account"
     assert data["local_key"] == NEW_LOCAL_KEY
     assert data["session"]["sid"] == "sid"
-    assert "secret" not in str(data)
+    assert data["app_secret"] == EXAMPLE_KEYS.app_secret
+    assert "pw_cleartext_123" not in str(data)
 
 
 async def test_account_config_flow_bad_login(hass: HomeAssistant) -> None:
@@ -182,7 +193,8 @@ async def test_account_config_flow_bad_login(hass: HomeAssistant) -> None:
         )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {"email": "user@example.com", "password": "x", "country_code": "39", "region": "eu"},
+            {"email": "user@example.com", "password": "x",
+             "country_code": "39", "region": "eu", **APP_KEYS_INPUT},
         )
     assert result["errors"] == {"base": "invalid_auth"}
 

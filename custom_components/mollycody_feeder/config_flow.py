@@ -28,7 +28,13 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    APP_KEY_FIELDS,
     CONF_API_DEVICE_ID,
+    CONF_APP_KEY,
+    CONF_APP_SECRET,
+    CONF_BMP_KEY,
+    CONF_CERT_SHA256,
+    CONF_CH_KEY,
     CONF_COUNTRY_CODE,
     CONF_DEVICE_ID,
     CONF_EMAIL,
@@ -60,6 +66,15 @@ _LOGGER = logging.getLogger(__name__)
 FEEDER_HINTS = ("feed", "pet", "m&c", "molly")
 
 
+def _load_file_keys() -> dict[str, str]:
+    """App signing keys from the local app_keys.json, if present (else blanks)."""
+    try:
+        keys = AppKeys.load()
+    except (OSError, ValueError, KeyError):
+        return {field: "" for field in APP_KEY_FIELDS}
+    return {field: getattr(keys, field) for field in APP_KEY_FIELDS}
+
+
 def _feeders_first(devices: dict[str, str]) -> dict[str, str]:
     def _is_feeder(item: tuple[str, str]) -> bool:
         return any(hint in item[1].lower() for hint in FEEDER_HINTS)
@@ -76,6 +91,7 @@ class MollyCodyFeederConfigFlow(ConfigFlow, domain=DOMAIN):
         self._api: MollyCodyApi | None = None
         self._account: dict[str, Any] = {}
         self._devices: dict[str, dict[str, Any]] = {}
+        self._key_defaults: dict[str, str] = {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -83,9 +99,8 @@ class MollyCodyFeederConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(step_id="user", menu_options=[SOURCE_ACCOUNT, SOURCE_TUYA])
 
     # ------------------------------------------------------------ account
-    async def _login(self, user_input: dict[str, Any]) -> str | None:
+    async def _login(self, user_input: dict[str, Any], keys: AppKeys) -> str | None:
         """Log in and load the devices; returns an error key or None."""
-        keys = await self.hass.async_add_executor_job(AppKeys.load)
         api = MollyCodyApi(
             async_get_clientsession(self.hass), keys, host=REGIONS[user_input[CONF_REGION]]
         )
@@ -114,43 +129,57 @@ class MollyCodyFeederConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         return None
 
-    def _account_schema(self, defaults: Mapping[str, Any]) -> vol.Schema:
-        return vol.Schema(
-            {
-                vol.Required(CONF_EMAIL, default=defaults.get(CONF_EMAIL, "")): TextSelector(
-                    TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="username")
-                ),
-                vol.Required(CONF_PASSWORD): TextSelector(
-                    TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
-                ),
-                vol.Required(
-                    CONF_COUNTRY_CODE, default=defaults.get(CONF_COUNTRY_CODE, "39")
-                ): str,
-                vol.Required(CONF_REGION, default=defaults.get(CONF_REGION, "eu")): SelectSelector(
-                    SelectSelectorConfig(
-                        options=list(REGIONS),
-                        mode=SelectSelectorMode.DROPDOWN,
-                        translation_key=CONF_REGION,
-                    )
-                ),
-            }
-        )
+    def _account_schema(
+        self, defaults: Mapping[str, Any], *, include_keys: bool = False
+    ) -> vol.Schema:
+        fields: dict[Any, Any] = {
+            vol.Required(CONF_EMAIL, default=defaults.get(CONF_EMAIL, "")): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="username")
+            ),
+            vol.Required(CONF_PASSWORD): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
+            ),
+            vol.Required(
+                CONF_COUNTRY_CODE, default=defaults.get(CONF_COUNTRY_CODE, "39")
+            ): str,
+            vol.Required(CONF_REGION, default=defaults.get(CONF_REGION, "eu")): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(REGIONS),
+                    mode=SelectSelectorMode.DROPDOWN,
+                    translation_key=CONF_REGION,
+                )
+            ),
+        }
+        if include_keys:
+            secret = (CONF_APP_SECRET, CONF_BMP_KEY, CONF_CH_KEY)
+            for field in APP_KEY_FIELDS:
+                ktype = TextSelectorType.PASSWORD if field in secret else TextSelectorType.TEXT
+                fields[vol.Required(field, default=defaults.get(field, ""))] = TextSelector(
+                    TextSelectorConfig(type=ktype)
+                )
+        return vol.Schema(fields)
 
     async def async_step_account(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        if not self._key_defaults:
+            self._key_defaults = await self.hass.async_add_executor_job(_load_file_keys)
         errors: dict[str, str] = {}
         if user_input is not None:
-            error = await self._login(user_input)
+            keys = AppKeys.from_entry(user_input)
+            error = await self._login(user_input, keys)
             if error:
                 errors["base"] = error
             elif not self._devices:
                 errors["base"] = "no_devices"
             else:
+                self._account.update({field: user_input[field] for field in APP_KEY_FIELDS})
                 return await self.async_step_account_device()
         return self.async_show_form(
             step_id="account",
-            data_schema=self._account_schema(user_input or {}),
+            data_schema=self._account_schema(
+                {**self._key_defaults, **(user_input or {})}, include_keys=True
+            ),
             errors=errors,
         )
 
@@ -197,7 +226,8 @@ class MollyCodyFeederConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            error = await self._login(user_input)
+            keys = await self.hass.async_add_executor_job(AppKeys.from_entry, entry.data)
+            error = await self._login(user_input, keys)
             if error:
                 errors["base"] = error
             else:

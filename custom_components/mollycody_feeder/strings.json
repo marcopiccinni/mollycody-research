@@ -11,12 +11,17 @@
       },
       "account": {
         "title": "Molly&Cody account",
-        "description": "Log in with the same e-mail and password you use in the Molly&Cody app. The password is not stored: only its hash is kept to renew the session.",
+        "description": "Log in with the same e-mail and password you use in the Molly&Cody app. The password is not stored: only its hash is kept to renew the session. The app keys (app_key, app_secret, ...) identify the app and are the same for everyone; extract them with tools/extract_keys. If a local app_keys.json is present they are prefilled.",
         "data": {
           "email": "E-mail",
           "password": "Password",
           "country_code": "Country calling code (Italy = 39)",
-          "region": "Region"
+          "region": "Region",
+          "app_key": "App key",
+          "app_secret": "App secret",
+          "cert_sha256": "Signing cert SHA-256",
+          "bmp_key": "BMP key",
+          "ch_key": "Channel key (chKey)"
         }
       },
       "account_device": {

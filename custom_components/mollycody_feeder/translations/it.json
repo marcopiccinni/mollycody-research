@@ -11,12 +11,17 @@
       },
       "account": {
         "title": "Account Molly&Cody",
-        "description": "Accedi con la stessa e-mail e password che usi nell'app Molly&Cody. La password non viene salvata: si conserva solo la sua impronta per rinnovare la sessione.",
+        "description": "Accedi con la stessa e-mail e password che usi nell'app Molly&Cody. La password non viene salvata: si conserva solo la sua impronta per rinnovare la sessione. Le chiavi dell'app (app_key, app_secret, ...) identificano l'app e sono uguali per tutti; estraile con tools/extract_keys. Se in locale c'è app_keys.json sono già precompilate.",
         "data": {
           "email": "E-mail",
           "password": "Password",
           "country_code": "Prefisso internazionale (Italia = 39)",
-          "region": "Regione"
+          "region": "Regione",
+          "app_key": "App key",
+          "app_secret": "App secret",
+          "cert_sha256": "SHA-256 del certificato di firma",
+          "bmp_key": "BMP key",
+          "ch_key": "Channel key (chKey)"
         }
       },
       "account_device": {
