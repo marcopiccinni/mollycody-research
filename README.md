@@ -1,16 +1,22 @@
-# Molly&Cody Smart Feeder — integrazione via account (repo privato)
+# Molly&Cody Smart Feeder — integrazione via account
 
-Questo repo è **privato** perché contiene l'identità dell'app Molly&Cody
-(`and.mollycody.app01`) e la ricostruzione della sua API cloud. Due parti:
+Integrazione **Home Assistant** che porta in HA il **M&C Smart Feeder 6L Camera**
+(Molly&Cody, white-label Tuya) usando l'**account dell'app Molly&Cody**: eroga,
+porzioni, programmazione pasti, ultimo pasto e dati utili. Due parti:
 
-- **Integrazione Home Assistant** basata sull'**account Molly&Cody**
-  (`custom_components/mollycody_feeder/`): porta in HA eroga, porzioni,
-  programmazione dei pasti e l'ultimo pasto, usando le stesse credenziali
-  dell'app originale. Le chiavi dell'app sono **incluse** in
-  `app_keys.json` — qui è lecito perché il repo è privato.
+- **Integrazione** (`custom_components/mollycody_feeder/`): eroga/porzioni,
+  programmazione (DP 207), sensori, usando le stesse credenziali dell'app.
 - **Ricerca / reverse engineering** (`frida/`, `mc_client.py`,
   `tools/extract_keys/`, [`RESEARCH.md`](RESEARCH.md)): come è stato ricavato
-  il protocollo e come riestrarre le chiavi se un aggiornamento dell'app le cambia.
+  il protocollo e come (ri)estrarre le chiavi se un aggiornamento dell'app le cambia.
+
+> **Chiavi OEM dell'app fuori dal repo.** L'identità dell'app
+> (`app_keys.json`: `app_key`, `app_secret`, ecc.) **non** è versionata: è
+> **gitignorata** e va tenuta **in locale**. Copia
+> [`app_keys.example.json`](custom_components/mollycody_feeder/app_keys.example.json)
+> in `app_keys.json` e inserisci i valori estratti con
+> [`tools/extract_keys`](tools/extract_keys/README.md). Anche `secrets.env`,
+> `session.json` e `captures/` restano fuori da git.
 
 > La variante **Tuya + locale** (feeder sull'app Tuya Smart, senza account né
 > chiavi) è l'altro repo, **pubblico**:
@@ -27,26 +33,28 @@ Questo repo è **privato** perché contiene l'identità dell'app Molly&Cody
 | Erogazione | in rete locale, con ripiego automatico sul cloud Molly&Cody |
 | Video | non ancora (vedi *Telecamera*) |
 
-> **Beta.** Il comando *Eroga* scrive il datapoint 201; va confermato con una prova reale sul feeder.
+> **Stato.** Erogazione (DP 201 → report DP 206) e programmazione pasti (DP 207) sono **verificate sul feeder reale**. Il video non è ancora disponibile (vedi *Telecamera*).
 
-## Installazione (il repo è privato: niente Marketplace pubblico)
+## Installazione
 
-Serve HA **2025.6+**. Copia la cartella dell'integrazione in Home Assistant.
+Serve HA **2025.6+**.
 
-**Con Samba:** scarica il repo (**Code → Download ZIP**, o `git clone`), poi copia
-`custom_components/mollycody_feeder` in `\\homeassistant.local\config\custom_components\`
-(crea `custom_components` se non c'è). Riavvia Home Assistant.
+1. Copia `custom_components/mollycody_feeder` in Home Assistant. **Con Samba:**
+   scarica il repo (**Code → Download ZIP**, o `git clone`) e copia la cartella in
+   `\\homeassistant.local\config\custom_components\`. **Con Terminal & SSH:**
 
-**Con Terminal & SSH** (serve un token GitHub perché il repo è privato):
+   ```bash
+   cd /config && mkdir -p custom_components && \
+     git clone https://github.com/marcopiccinni/mollycody-research /tmp/mc && \
+     rm -rf custom_components/mollycody_feeder && \
+     cp -r /tmp/mc/custom_components/mollycody_feeder custom_components/ && rm -rf /tmp/mc
+   ```
 
-```bash
-cd /config && mkdir -p custom_components && \
-  git clone https://github.com/marcopiccinni/mollycody-research /tmp/mc && \
-  rm -rf custom_components/mollycody_feeder && \
-  cp -r /tmp/mc/custom_components/mollycody_feeder custom_components/ && rm -rf /tmp/mc
-```
-
-Poi riavvia Home Assistant.
+2. **Chiavi dell'app (obbligatorie, locali).** In
+   `custom_components/mollycody_feeder/` copia `app_keys.example.json` in
+   `app_keys.json` e compila i valori (vedi *Chiavi dell'app*). Senza questo file
+   l'integrazione non si avvia.
+3. Riavvia Home Assistant.
 
 ## Configurazione
 
@@ -135,19 +143,24 @@ data:
 
 > **Un solo "padrone" degli orari.** Modifica la programmazione **o** da HA (editor/servizio) **o** dall'app Molly&Cody, non da entrambi: l'ultimo che scrive vince. E non mettere lo stesso orario sia nella programmazione interna sia in un'automazione `feed`, o il cibo esce due volte.
 
-> ⚠️ **Scrittura DP 207 non ancora verificata sul feeder reale.** La decodifica del formato è confermata, ma l'accettazione della scrittura da parte del dispositivo va collaudata (fase 2): fai la prima prova con un solo pasto a un orario vicino e controlla che app e feeder mostrino la nuova tabella.
+> ✅ **DP 207 verificato sul feeder reale.** Scrittura, rilettura e resa nell'app (schermata *Schedule*) confermate. Il ciclo *Once* dell'app (una tantum) corrisponde a giorni `00`; l'editor a slot e il servizio scrivono pasti **giornalieri** (`7f`).
 
 ## Telecamera
 
-Non ancora disponibile da questa integrazione: il video del feeder usa un protocollo P2P da ricostruire dal dispositivo reale (prossimo passo). Fino ad allora guarda la telecamera nell'app Molly&Cody, mentre erogazione e pasti sono in HA.
+Non ancora disponibile da questa integrazione. La telecamera usa **WebRTC su MQTT**
+(Tuya `p2pType 4`, confermato sul dispositivo reale): il piano è renderla una sorgente
+**go2rtc**, così da avere in HA video e audio bidirezionale **nativo**. Dettagli e
+traccia di reversing in [`RESEARCH.md`](RESEARCH.md). Fino ad allora guarda la
+telecamera nell'app Molly&Cody, mentre erogazione e pasti sono in HA.
 
 ## Chiavi dell'app
 
-L'identità dell'app (uguale per tutti gli utenti) è in
-`custom_components/mollycody_feeder/app_keys.json`. Se un aggiornamento dell'app la
-cambia e l'accesso smette di funzionare, rigenerala con
-[`tools/extract_keys`](tools/extract_keys/README.md) (richiede emulatore + Frida; vedi
-[`RESEARCH.md`](RESEARCH.md)). Queste chiavi **non** vanno nel repo pubblico.
+L'identità dell'app (uguale per tutti gli utenti) va in
+`custom_components/mollycody_feeder/app_keys.json`, **gitignorato** (non finisce nel
+repo). Copia `app_keys.example.json` in `app_keys.json` e inserisci i valori estratti
+con [`tools/extract_keys`](tools/extract_keys/README.md) (richiede emulatore + Frida;
+vedi [`RESEARCH.md`](RESEARCH.md)). Se un aggiornamento dell'app cambia le chiavi e
+l'accesso smette di funzionare, riestraile.
 
 ## Privacy
 
@@ -158,7 +171,7 @@ cambia e l'accesso smette di funzionare, rigenerala con
 ## Test
 
 ```bash
-python -m pytest        # 13 test (protocollo, config flow, erogazione, pasti)
+python -m pytest        # protocollo, config flow, erogazione, pasti, meal plan
 ```
 
 ## Note

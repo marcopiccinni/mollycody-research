@@ -23,3 +23,6 @@ AGENTS.md
 .claude/
 *.plan.md
 plans/
+
+# OEM app keys: local only (copy app_keys.example.json -> app_keys.json)
+custom_components/mollycody_feeder/app_keys.json

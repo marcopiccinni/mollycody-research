@@ -44,11 +44,22 @@ class Meal:
     def time(self) -> str:
         return f"{self.hour:02d}:{self.minute:02d}"
 
+    @property
+    def once(self) -> bool:
+        """True for a one-shot meal (Tuya "Once" cycle): no weekday bits set.
+
+        The app encodes a non-repeating meal with ``days == 0x00`` (e.g.
+        ``000212011000000`` = 02:12, 1 portion, once). A repeating daily meal
+        uses ``0x7f``.
+        """
+        return self.days == 0
+
     def as_dict(self) -> dict:
         data = asdict(self)
         data.pop("extra")
         data["time"] = self.time
         data["weekdays"] = self.weekdays
+        data["once"] = self.once
         return data
 
     def encode(self) -> str:
@@ -114,7 +125,9 @@ def next_meal(meals: list[Meal], now: datetime) -> tuple[datetime, Meal] | None:
         day = now.date() + timedelta(days=offset)
         weekday = day.weekday()
         for meal in meals:
-            if not meal.enabled or not (meal.days & (1 << weekday)):
+            # A one-shot "Once" meal (days == 0) fires at its next occurrence,
+            # regardless of weekday; the earliest future match wins below.
+            if not meal.enabled or not (meal.once or meal.days & (1 << weekday)):
                 continue
             when = datetime.combine(day, time(meal.hour, meal.minute), tzinfo=now.tzinfo)
             if when > now and (best is None or when < best[0]):

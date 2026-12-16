@@ -1,0 +1,10 @@
+{
+  "package": "and.mollycody.app01",
+  "app_version": "1.2.0",
+  "app_key": "<APP_KEY>",
+  "app_secret": "<APP_SECRET>",
+  "cert_sha256": "<AA:BB:...:FF signing-cert SHA-256>",
+  "bmp_key": "<BMP_KEY>",
+  "ch_key": "<CH_KEY>",
+  "_source": "Copy this file to app_keys.json and fill in the values extracted from the Molly&Cody Android app (see tools/extract_keys). app_keys.json is gitignored and must stay local."
+}

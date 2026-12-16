@@ -92,3 +92,31 @@ Massimo riuso: **estendere/forkare `pkg/tuya` di go2rtc** aggiungendo il login w
 - go2rtc README → sezione sorgente **Tuya** (host per regione, due-vie, limitazione Smart Life).
 - `tuya/webrtc-demo-go` (demo ufficiale WebRTC Tuya, citata dal README di `pkg/tuya`).
 - aventproxy (camere Philips Avent su Tuya): bridge RTSP da reversing della SDK mobile, metodologia in `WHITEPAPER.md`.
+
+## Verifica sul dispositivo reale (2026-12-16)
+
+Feeder reale associato all'app Molly&Cody (account dell'utente), **online**
+(`cloudOnline: true`, MQTT `pv 2.2`). `productId yv8xga2javjxtqdc`.
+
+Snapshot DP (`dataPointInfo.dps`):
+`{101:true,103:false,104:true,106:"0",108:"0",134:false,201:1,202:10,203:0,204:0,205:1,206:65792,207:"",208:"0",255:1}` (DP 212 = foto, presente in `dpsTime`).
+
+Riscontri:
+
+- **Erogazione** — `smartlife.m.device.dp.publish {"201":N}` accettato → nuovo
+  report **DP 206**, cibo erogato (confermato a vista). `206 = 0xSSPPRR`; un feed
+  manuale (app **o** cloud/HA) riporta `SS=0x01`, `RR=0x00` (ok). Il mapping
+  `0=schedule, 3=button, else→remote` + correlazione col comando HA resta corretto.
+- **Max porzioni** — DP 202 = 10.
+- **Programmazione = DP 207** (non un timer cloud). Salvando un pasto nell'app,
+  DP 207 = `000212011000000` (02:12, 1 porzione, *Once* = giorni `00`); un pasto
+  "tutti i giorni" usa `7f`. Scrittura dal client **accettata**, riletta identica e
+  **mostrata nell'app** (schermata *Schedule* → *Add timing*). Formato
+  `DD HH MM PP E XXXXXX` confermato (giorni hex, ora/min/porzioni decimali).
+- **Pulsante fisico** — è un tasto di **reset/pairing** (pressione lunga → bip +
+  LED lampeggiante → modalità accoppiamento; il device lascia il WiFi e rientra da
+  solo). Non eroga; l'erogazione manuale è solo da app/cloud.
+- **Child lock** — non presente nell'app per questo modello.
+- **Camera** — `skills.p2pType = 4` → **WebRTC**, conferma la traccia
+  go2rtc/MQTT. L'app mostra video live, *listen* e microfono (talk-back): audio
+  bidirezionale lato OEM presente.

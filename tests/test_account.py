@@ -31,17 +31,32 @@ from .conftest import DEVICE_ID, LOCAL_KEY, REAL_DPS
 P = "m_c_smart_feeder_6l_camera"
 NEW_LOCAL_KEY = "fedcba9876543210"
 
-# Captured from the real Molly&Cody app 1.2.0 (requests before login).
+# Example (NON-secret) app identity and known-answer vectors for the signing
+# protocol. The real OEM keys live only in the local, gitignored app_keys.json
+# (see app_keys.example.json). Tests use these dummy values so they run anywhere
+# without the real keys; they still lock the sign/AES algorithm against changes.
+EXAMPLE_KEYS = AppKeys(
+    package="and.example.app01",
+    app_key="exampleappkey0000a01",
+    app_secret="exampleappsecret0000000000000abc",
+    cert_sha256=(
+        "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:"
+        "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88"
+    ),
+    bmp_key="examplebmpkey00000000000000000ab",
+    ch_key="exch0000",
+    app_version="1.2.0",
+)
 APP_SIGN_INPUT = (
-    "a=smartlife.m.app.version.upgrade||appVersion=1.2.0||chKey=REDACTED_CH_KEY"
-    "||clientId=REDACTED_APP_KEY||deviceId=c677d66e99345679578623c5415965c532ccee6e5cb2"
+    "a=smartlife.m.app.version.upgrade||appVersion=1.2.0||chKey=exch0000"
+    "||clientId=exampleappkey0000a01||deviceId=c677d66e99345679578623c5415965c532ccee6e5cb2"
     "||et=3||lang=en_US||os=Android||postData=f0483e0424f33444b12fbe59247d2a9c"
     "||requestId=4a5e6bd7-46c4-466f-be50-eb9a00467f1f||time=1797363946"
-    "||ttid=sdk_international@REDACTED_APP_KEY||v=4.0"
+    "||ttid=sdk_international@exampleappkey0000a01||v=4.0"
 )
-APP_SIGN = "a52e328bef2dcb2a34989d5300ccac8c5a224e6b31d086d950afd6d138f316d9"
+APP_SIGN = "ae0cdb4b16d51e91a1f25de6b5b30d93f0cc51155d358803f7434a60acfa5010"
 APP_REQUEST_ID = "4a5e6bd7-46c4-466f-be50-eb9a00467f1f"
-APP_AES_KEY = "610a13fdfed6cc70"
+APP_AES_KEY = "608a63ed419b1b2f"
 
 ACCOUNT_DATA = {
     "source": "account",
@@ -75,7 +90,7 @@ async def _wait_for(predicate, timeout: float = 5.0) -> None:
 
 # ---------------------------------------------------------------- protocol
 def test_protocol_matches_real_app() -> None:
-    keys = AppKeys.load()
+    keys = EXAMPLE_KEYS
     assert hmac.new(keys.sign_key.encode(), APP_SIGN_INPUT.encode(), hashlib.sha256).hexdigest() == APP_SIGN
     assert mc_api.aes_key(keys.sign_key, APP_REQUEST_ID, None).decode() == APP_AES_KEY
 

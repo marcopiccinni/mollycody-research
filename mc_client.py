@@ -162,6 +162,20 @@ class MollyCodyClient:
     def devices(self, gid: int) -> list[dict]:
         return self.call("m.life.my.group.device.list", "2.2", {"gid": gid})
 
+    def first_device(self) -> dict:
+        for h in self.homes():
+            devs = self.devices(h["gid"])
+            if devs:
+                return devs[0]
+        raise MollyCodyError("nessun dispositivo nell'account")
+
+    def publish_dps(self, dev_id: str, dps: dict) -> dict:
+        """Write datapoints to the device (e.g. {"201": 1} to feed)."""
+        return self.call("smartlife.m.device.dp.publish", "1.0", {
+            "devId": dev_id, "gwId": dev_id,
+            "dps": json.dumps(dps, separators=(",", ":")),
+        })
+
 
 SESSION_FILE = "session.json"  # gitignored; holds sid/ecode/host of the test account
 
@@ -172,9 +186,12 @@ def _main() -> None:
 
     here = Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(description="Molly&Cody API research client")
-    ap.add_argument("cmd", choices=["selftest", "login", "devices"])
+    ap.add_argument("cmd", choices=["selftest", "login", "devices", "status", "feed",
+                                    "getplan", "setplan", "schema"])
     ap.add_argument("--email")
     ap.add_argument("--country", default="39")
+    ap.add_argument("--portions", type=int, default=1, help="porzioni per il comando feed")
+    ap.add_argument("--plan", default="", help="setplan: 'HH:MM=porzioni,HH:MM=porzioni' (vuoto = cancella)")
     args = ap.parse_args()
     c = MollyCodyClient(load_env(here / "secrets.env"))
     sess_path = here / SESSION_FILE
@@ -196,17 +213,81 @@ def _main() -> None:
         print(f"Login OK (host {c.host}); sessione salvata in {SESSION_FILE}")
         user = None  # noqa: F841 - do not print personal data
 
-    if args.cmd in ("login", "devices"):
+    if args.cmd in ("login", "devices", "status", "feed", "getplan", "setplan", "schema"):
         if c.sid is None:
             s = json.loads(sess_path.read_text())
             c = MollyCodyClient(load_env(here / "secrets.env"), host=s["host"], device_id=s["device_id"])
             c.sid, c.ecode = s["sid"], s["ecode"]
+
+    if args.cmd in ("login", "devices"):
         for h in c.homes():
             devs = c.devices(h["gid"])
             print(f"Casa gid={h['gid']}: {len(devs)} dispositivi")
             for d in devs:
                 print(f"  - {d.get('name')} | productId={d.get('productId')} | online={d.get('isOnline')} "
                       f"| dps={json.dumps(d.get('dps'))[:200]}")
+
+    if args.cmd == "status":
+        d = c.first_device()
+        dpi = d.get("dataPointInfo") or {}
+        print(f"device: {d.get('name')} | devId={d.get('devId')} | cloudOnline={d.get('cloudOnline')}")
+        print("dps:", json.dumps(dpi.get("dps"), ensure_ascii=False))
+        print("dpsTime:", json.dumps(dpi.get("dpsTime"), ensure_ascii=False))
+
+    if args.cmd == "feed":
+        d = c.first_device()
+        dps = (d.get("dataPointInfo") or {}).get("dps") or {}
+        print(f"device: {d.get('name')} | devId={d.get('devId')} | cloudOnline={d.get('cloudOnline')}")
+        print(f"206 (report) prima: {dps.get('206')} | 201 prima: {dps.get('201')}")
+        res = c.publish_dps(d["devId"], {"201": args.portions})
+        print(f"publish 201={args.portions} -> {json.dumps(res, ensure_ascii=False)}")
+
+    if args.cmd == "schema":
+        d = c.first_device()
+        print(f"device: {d.get('name')} | devId={d.get('devId')} | productId={d.get('productId')}")
+        pid = d.get("productId")
+        candidates = [
+            ("tuya.m.device.ref.info.get", "2.0", {"devId": d["devId"]}),
+            ("tuya.m.device.ref.info.get", "4.0", {"devId": d["devId"]}),
+            ("tuya.m.device.ref.info.get", "1.0", {"devId": d["devId"], "productId": pid}),
+            ("tuya.m.device.ref.product.get", "1.0", {"productId": pid}),
+            ("tuya.m.product.ref.schema.get", "1.0", {"productId": pid}),
+            ("tuya.m.device.dp.ref.get", "1.0", {"devId": d["devId"]}),
+        ]
+        for api, ver, post in candidates:
+            try:
+                res = c.call(api, ver, post)
+                print(f"OK  {api} ->", json.dumps(res, ensure_ascii=False)[:1200])
+            except Exception as e:  # noqa: BLE001 - research probe
+                print(f"ERR {api} -> {e}")
+
+    if args.cmd in ("getplan", "setplan"):
+        import sys as _sys
+        _sys.path.insert(0, str(here / "custom_components" / "mollycody_feeder"))
+        import meal_plan as mp  # type: ignore
+        d = c.first_device()
+        cur = (d.get("dataPointInfo") or {}).get("dps", {}).get("207")
+        print(f"device: {d.get('name')} | devId={d.get('devId')} | 207 attuale: {cur!r}")
+        if args.cmd == "setplan":
+            meals = []
+            for item in args.plan.split(","):
+                item = item.strip()
+                if not item:
+                    continue
+                hhmm, _, port = item.partition("=")
+                hh, mm = hhmm.split(":")
+                meals.append(mp.Meal(days=mp.EVERY_DAY, hour=int(hh), minute=int(mm),
+                                     portions=int(port or 1), enabled=True))
+            encoded = mp.encode(meals)
+            print(f"scrivo 207 = {encoded!r}  ({len(meals)} pasti)")
+            print("publish ->", json.dumps(c.publish_dps(d["devId"], {"207": encoded}), ensure_ascii=False))
+        else:
+            dec = mp.decode(cur)
+            if dec is None:
+                print("decode: valore non riconosciuto come meal plan")
+            else:
+                for m in dec:
+                    print("  decode ->", json.dumps(m.as_dict(), ensure_ascii=False))
 
 
 if __name__ == "__main__":
