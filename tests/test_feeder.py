@@ -52,6 +52,10 @@ async def test_feeder(hass: HomeAssistant, fake_tuya, fake_tinytuya) -> None:
     assert hass.states.get(event).state == "unknown"
     assert hass.states.get(last_feed).state == "unknown"
     assert hass.states.get(portions).attributes["max"] == 10
+    # Support entities: max portions, last feed outcome, no problem yet.
+    assert hass.states.get(f"sensor.{P}_max_portions").state == "10"
+    assert hass.states.get(f"sensor.{P}_last_feed_result").state == "ok"
+    assert hass.states.get(f"binary_sensor.{P}_feed_problem").state == "off"
 
     # Physical button pushed: local push + duplicate cloud report -> one event.
     fake_tinytuya.pushes.append({"201": 1, "206": 196864})
@@ -81,6 +85,14 @@ async def test_feeder(hass: HomeAssistant, fake_tuya, fake_tinytuya) -> None:
     await hass.services.async_call(DOMAIN, "feed", {"portions": 40}, blocking=True)
     await hass.services.async_call(DOMAIN, "feed", {}, blocking=True)
     await _wait_for(lambda: device.sent == [(201, 3), (201, 2), (201, 10), (201, 3)])
+
+    # A feed report with a non-zero result byte flags a problem.
+    problem = f"binary_sensor.{P}_feed_problem"
+    result_sensor = f"sensor.{P}_last_feed_result"
+    fake_tinytuya.pushes.append({"206": 65793})  # 0x010101: result byte = 1
+    await _wait_for(lambda: hass.states.get(problem).state == "on")
+    assert hass.states.get(result_sensor).state == "error"
+    assert hass.states.get(result_sensor).attributes["result_code"] == 1
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

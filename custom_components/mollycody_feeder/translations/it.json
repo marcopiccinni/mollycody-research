@@ -66,6 +66,9 @@
     "binary_sensor": {
       "local_connection": {
         "name": "Connessione locale"
+      },
+      "feed_problem": {
+        "name": "Problema erogazione"
       }
     },
     "sensor": {
@@ -107,6 +110,16 @@
       },
       "meal_plan": {
         "name": "Programmazione pasti"
+      },
+      "last_feed_result": {
+        "name": "Esito ultima erogazione",
+        "state": {
+          "ok": "OK",
+          "error": "Errore"
+        }
+      },
+      "max_portions": {
+        "name": "Porzioni massime"
       }
     },
     "button": {

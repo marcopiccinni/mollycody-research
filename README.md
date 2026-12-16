@@ -84,6 +84,9 @@ La password **non viene salvata**: si conserva solo la sua impronta, per rinnova
 | **Pasto 1–6 ora** / **Pasto 1–6 porzioni** | editor della programmazione da UI (porzioni 0 = slot spento) |
 | **Pasto erogato** (evento) | a ogni erogazione (programmata / tasto / HA) |
 | **Porzioni ultimo pasto**, **Origine ultimo pasto**, **Ultima erogazione** | dettagli dell'ultimo pasto |
+| **Esito ultima erogazione** (sensore) | `OK` o `Errore` dall'esito riportato dal feeder (DP 206); codice grezzo negli attributi |
+| **Problema erogazione** (binary, *problema*) | acceso se l'ultima erogazione ha riportato un esito diverso da OK (es. inceppamento, serbatoio vuoto) |
+| **Porzioni massime** (diagnostica) | porzioni massime per singola erogazione accettate dal feeder (DP 202) |
 | **Prossimo pasto programmato**, **Porzioni prossimo pasto** | prossimo pasto previsto dalla programmazione (orario e porzioni) |
 | **Cibo erogato oggi** | porzioni erogate oggi, contando **tutti** i pasti: programmati, da tasto, da HA, da app |
 | **Cibo previsto oggi** | porzioni che la programmazione prevede per l'intera giornata (attributi: erogate e rimanenti) |

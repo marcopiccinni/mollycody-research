@@ -30,7 +30,7 @@ async def async_get_config_entry_diagnostics(
     explorer = entry.runtime_data.explorer
     return async_redact_data(
         {
-            "integration_version": "0.4.2",
+            "integration_version": "0.4.3",
             "entry": dict(entry.data),
             "explorer": explorer.snapshot(),
         },

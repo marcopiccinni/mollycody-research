@@ -36,6 +36,8 @@ async def async_setup_entry(
         [
             LastMealPortions(explorer, feeder),
             LastMealSource(explorer, feeder),
+            LastFeedResult(explorer, feeder),
+            MaxPortions(explorer, feeder),
             LastFeedTime(explorer, feeder),
             NextFeedTime(explorer, feeder),
             NextFeedPortions(explorer, feeder),
@@ -137,6 +139,52 @@ class LastMealSource(_FeederSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         report = self._feeder.current_report
         return {"source_code": report.source_code if report else None}
+
+
+FEED_RESULT_OK = "ok"
+FEED_RESULT_ERROR = "error"
+
+
+class LastFeedResult(_FeederSensor):
+    """Outcome of the last feed (DP 206 result byte): ok or error.
+
+    Only result 0 is confirmed as success; any other code is surfaced as
+    ``error`` with the raw code in the attributes (e.g. jam or empty hopper).
+    """
+
+    _attr_icon = "mdi:check-circle-outline"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [FEED_RESULT_OK, FEED_RESULT_ERROR]
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "last_feed_result")
+
+    @property
+    def native_value(self) -> str | None:
+        report = self._feeder.current_report
+        if report is None:
+            return None
+        return FEED_RESULT_OK if report.result == 0 else FEED_RESULT_ERROR
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        report = self._feeder.current_report
+        return {"result_code": report.result if report else None}
+
+
+class MaxPortions(_FeederSensor):
+    """Maximum portions the feeder accepts in a single feed (DP 202)."""
+
+    _attr_icon = "mdi:counter"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "max_portions")
+
+    @property
+    def native_value(self) -> int:
+        return self._feeder.max_portions
 
 
 class LastFeedTime(_FeederSensor, RestoreSensor):
