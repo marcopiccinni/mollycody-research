@@ -120,6 +120,18 @@
       },
       "max_portions": {
         "name": "Max portions"
+      },
+      "last_meal_grams": {
+        "name": "Last meal weight"
+      },
+      "next_feed_grams": {
+        "name": "Next meal weight"
+      },
+      "food_today_grams": {
+        "name": "Dispensed weight today"
+      },
+      "food_planned_today_grams": {
+        "name": "Planned weight today"
       }
     },
     "button": {
@@ -130,6 +142,9 @@
     "number": {
       "portions": {
         "name": "Portions"
+      },
+      "grams_per_portion": {
+        "name": "Grams per portion"
       },
       "meal_slot_portions": {
         "name": "Meal {slot} portions"
@@ -150,6 +165,41 @@
     "time": {
       "meal_slot_time": {
         "name": "Meal {slot} time"
+      }
+    },
+    "select": {
+      "night_vision": {
+        "name": "Night vision",
+        "state": {
+          "auto": "Automatic",
+          "off": "Off",
+          "on": "Always on"
+        }
+      },
+      "motion_sensitivity": {
+        "name": "Motion sensitivity",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      }
+    },
+    "switch": {
+      "motion_detection": {
+        "name": "Motion detection"
+      },
+      "schedule_active": {
+        "name": "Schedule active"
+      },
+      "status_led": {
+        "name": "Status LED"
+      },
+      "flip_image": {
+        "name": "Flip image"
+      },
+      "timestamp_watermark": {
+        "name": "Timestamp watermark"
       }
     }
   },

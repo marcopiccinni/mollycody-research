@@ -120,6 +120,18 @@
       },
       "max_portions": {
         "name": "Porzioni massime"
+      },
+      "last_meal_grams": {
+        "name": "Peso ultimo pasto"
+      },
+      "next_feed_grams": {
+        "name": "Peso prossimo pasto"
+      },
+      "food_today_grams": {
+        "name": "Peso erogato oggi"
+      },
+      "food_planned_today_grams": {
+        "name": "Peso previsto oggi"
       }
     },
     "button": {
@@ -130,6 +142,9 @@
     "number": {
       "portions": {
         "name": "Porzioni"
+      },
+      "grams_per_portion": {
+        "name": "Grammi per porzione"
       },
       "meal_slot_portions": {
         "name": "Pasto {slot} porzioni"
@@ -150,6 +165,41 @@
     "time": {
       "meal_slot_time": {
         "name": "Pasto {slot} ora"
+      }
+    },
+    "select": {
+      "night_vision": {
+        "name": "Visione notturna",
+        "state": {
+          "auto": "Automatica",
+          "off": "Spenta",
+          "on": "Sempre attiva"
+        }
+      },
+      "motion_sensitivity": {
+        "name": "Sensibilità movimento",
+        "state": {
+          "low": "Bassa",
+          "medium": "Media",
+          "high": "Alta"
+        }
+      }
+    },
+    "switch": {
+      "motion_detection": {
+        "name": "Rilevazione movimento"
+      },
+      "schedule_active": {
+        "name": "Programmazione attiva"
+      },
+      "status_led": {
+        "name": "Spia LED"
+      },
+      "flip_image": {
+        "name": "Capovolgi immagine"
+      },
+      "timestamp_watermark": {
+        "name": "Filigrana orario"
       }
     }
   },

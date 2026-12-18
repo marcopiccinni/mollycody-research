@@ -32,6 +32,9 @@ DP_FEED_REPORT = "206"
 DP_MEAL_PLAN = "207"
 
 DEFAULT_MAX_PORTIONS = 10
+# Weight of one portion, in grams. Configurable from the UI (depends on the
+# kibble and model); on the 6L camera model one portion is about 10 g.
+DEFAULT_GRAMS_PER_PORTION = 10.0
 FEED_SOURCES = {0: "schedule", 3: "button"}
 # Any other source code is a remote command (Home Assistant or an app).
 SOURCE_REMOTE = "remote"
@@ -91,6 +94,8 @@ class Feeder:
         self.last_source: str | None = None
         self._last_command: float | None = None
         self.portions_setting = 1
+        # Grams per portion (local setting, used by the weight sensors).
+        self.grams_per_portion: float = DEFAULT_GRAMS_PER_PORTION
         # Editable meal slots (time + portions). Home Assistant is the editor
         # master: slots are seeded from the feeder once, then push to DP 207.
         self._slot_time: list[tuple[int, int] | None] = [None] * MEAL_SLOTS
@@ -167,6 +172,12 @@ class Feeder:
         """Restore today's dispensed total after a restart."""
         self._food_today = portions
         self._food_today_date = day
+
+    def grams(self, portions: int | None) -> float | None:
+        """Convert a portion count to grams with the configured grams/portion."""
+        if portions is None:
+            return None
+        return round(portions * self.grams_per_portion, 1)
 
     @property
     def available(self) -> bool:

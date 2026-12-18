@@ -31,6 +31,18 @@ CONF_BMP_KEY = "bmp_key"
 CONF_CH_KEY = "ch_key"
 APP_KEY_FIELDS = (CONF_APP_KEY, CONF_APP_SECRET, CONF_CERT_SHA256, CONF_BMP_KEY, CONF_CH_KEY)
 
+# Camera/control datapoints, mapped live from the Molly&Cody app (2026-12-18)
+# by toggling each setting and watching tuya.m.device.dp.get.
+DP_STATUS_LED = "101"  # status LED indicator (bool)
+DP_FLIP = "103"  # flip the image (bool)
+DP_WATERMARK = "104"  # timestamp watermark/OSD on the video (bool)
+DP_MOTION_SENSITIVITY = "106"  # enum "0" low / "1" medium / "2" high
+DP_NIGHT_VISION = "108"  # enum "0" auto / "1" off / "2" always on
+DP_MOTION = "134"  # motion detection on/off (bool)
+# Option value <-> label maps for the enum datapoints.
+NIGHT_VISION_OPTIONS = {"0": "auto", "1": "off", "2": "on"}
+MOTION_SENSITIVITY_OPTIONS = {"0": "low", "1": "medium", "2": "high"}
+
 # How many DP changes / raw cloud messages to keep for diagnostics.
 MAX_CHANGES = 200
 MAX_CLOUD_MESSAGES = 100

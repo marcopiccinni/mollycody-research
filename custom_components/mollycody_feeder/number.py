@@ -18,7 +18,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime = entry.runtime_data
-    entities: list[FeederEntity] = [PortionsNumber(runtime.explorer, runtime.feeder)]
+    entities: list[FeederEntity] = [
+        PortionsNumber(runtime.explorer, runtime.feeder),
+        GramsPerPortion(runtime.explorer, runtime.feeder),
+    ]
     entities += [
         MealSlotPortions(runtime.explorer, runtime.feeder, i) for i in range(MEAL_SLOTS)
     ]
@@ -54,6 +57,38 @@ class PortionsNumber(FeederEntity, RestoreNumber):
 
     async def async_set_native_value(self, value: float) -> None:
         self._feeder.portions_setting = max(1, int(value))
+        self.async_write_ha_state()
+
+
+class GramsPerPortion(FeederEntity, RestoreNumber):
+    """Weight of one portion, in grams (local setting for the weight sensors)."""
+
+    _attr_icon = "mdi:scale"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0.1
+    _attr_native_max_value = 100
+    _attr_native_step = 0.5
+    _attr_native_unit_of_measurement = "g"
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, "grams_per_portion")
+        self._feeder = feeder
+
+    @property
+    def native_value(self) -> float:
+        return self._feeder.grams_per_portion
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        if last is not None and last.native_value is not None:
+            self._feeder.grams_per_portion = max(0.1, float(last.native_value))
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._feeder.grams_per_portion = max(0.1, float(value))
+        # Refresh the weight sensors, which derive from this value.
+        self._explorer.notify()
         self.async_write_ha_state()
 
 

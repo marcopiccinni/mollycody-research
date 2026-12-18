@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfMass
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -43,6 +43,10 @@ async def async_setup_entry(
             NextFeedPortions(explorer, feeder),
             FoodDispensedToday(explorer, feeder),
             FoodPlannedToday(explorer, feeder),
+            LastMealGrams(explorer, feeder),
+            NextFeedGrams(explorer, feeder),
+            FoodDispensedTodayGrams(explorer, feeder),
+            FoodPlannedTodayGrams(explorer, feeder),
             MealPlan(explorer, feeder),
             RawDps(explorer, "local_dps", local=True),
             RawDps(explorer, "cloud_dps", local=False),
@@ -303,6 +307,83 @@ class FoodPlannedToday(_FeederSensor):
         dispensed = self._feeder.food_dispensed_today
         remaining = None if planned is None else max(planned - dispensed, 0)
         return {"dispensed_today": dispensed, "remaining_today": remaining}
+
+
+class _GramsSensor(_FeederSensor):
+    """Base for weight sensors: portions * grams-per-portion, in grams."""
+
+    _attr_icon = "mdi:scale"
+    _attr_device_class = SensorDeviceClass.WEIGHT
+    _attr_native_unit_of_measurement = UnitOfMass.GRAMS
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"grams_per_portion": self._feeder.grams_per_portion}
+
+
+class LastMealGrams(_GramsSensor):
+    """Weight dispensed by the last meal, in grams."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "last_meal_grams")
+
+    @property
+    def native_value(self) -> float | None:
+        report = self._feeder.current_report
+        return self._feeder.grams(report.portions if report else None)
+
+
+class NextFeedGrams(_GramsSensor):
+    """Weight the next scheduled meal will dispense, in grams."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "next_feed_grams")
+
+    @property
+    def native_value(self) -> float | None:
+        nxt = self._feeder.next_meal
+        return self._feeder.grams(nxt[1].portions if nxt else None)
+
+
+class FoodDispensedTodayGrams(_GramsSensor):
+    """Weight dispensed so far today, in grams (all sources)."""
+
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "food_today_grams")
+
+    @property
+    def native_value(self) -> float | None:
+        return self._feeder.grams(self._feeder.food_dispensed_today)
+
+
+class FoodPlannedTodayGrams(_GramsSensor):
+    """Weight the schedule plans for the whole current day, in grams."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, feeder, "food_planned_today_grams")
+
+    @property
+    def native_value(self) -> float | None:
+        return self._feeder.grams(self._feeder.planned_food_today)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        planned = self._feeder.planned_food_today
+        dispensed = self._feeder.food_dispensed_today
+        remaining = None if planned is None else max(planned - dispensed, 0)
+        return {
+            "grams_per_portion": self._feeder.grams_per_portion,
+            "dispensed_today_grams": self._feeder.grams(dispensed),
+            "remaining_today_grams": self._feeder.grams(remaining),
+        }
 
 
 class MealPlan(_FeederSensor):

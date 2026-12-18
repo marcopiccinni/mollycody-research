@@ -90,6 +90,14 @@ La password **non viene salvata**: si conserva solo la sua impronta, per rinnova
 | **Prossimo pasto programmato**, **Porzioni prossimo pasto** | prossimo pasto previsto dalla programmazione (orario e porzioni) |
 | **Cibo erogato oggi** | porzioni erogate oggi, contando **tutti** i pasti: programmati, da tasto, da HA, da app |
 | **Cibo previsto oggi** | porzioni che la programmazione prevede per l'intera giornata (attributi: erogate e rimanenti) |
+| **Grammi per porzione** (numero, config) | peso di una porzione in grammi (predefinito **10 g**; dipende da crocchette/modello) |
+| **Peso ultimo pasto** / **Peso prossimo pasto** | gli stessi dati dell'ultimo e del prossimo pasto, in grammi |
+| **Peso erogato oggi** / **Peso previsto oggi** | cibo erogato e previsto oggi, in grammi (porzioni × grammi per porzione) |
+| **Rilevazione movimento** (switch) | attiva/disattiva il rilevamento movimento della telecamera (DP 134) |
+| **Programmazione attiva** (switch) | spegnilo per mettere **in pausa** la programmazione senza perderla: salva la tabella e svuota il DP 207; riaccendilo per ripristinarla |
+| **Visione notturna** (select) | Automatica / Spenta / Sempre attiva (DP 108) |
+| **Sensibilità movimento** (select) | Bassa / Media / Alta (DP 106) |
+| **Spia LED** / **Capovolgi immagine** / **Filigrana orario** (switch, config) | impostazioni video della telecamera (DP 101 / 103 / 104) |
 | Diagnostica | connessione locale, datapoint grezzi, ultima variazione |
 
 ## Erogazione
