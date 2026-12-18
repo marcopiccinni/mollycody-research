@@ -213,6 +213,45 @@ async def test_camera_controls(hass: HomeAssistant, fake_tuya, fake_tinytuya) ->
     await hass.async_block_till_done()
 
 
+async def test_privacy_switch(hass: HomeAssistant, fake_tuya, fake_tinytuya) -> None:
+    """Privacy toggle turns motion+LED off together, raises the flag, restores on off."""
+    entry = MockConfigEntry(domain=DOMAIN, data={"device_id": DEVICE_ID, "host": ""})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    privacy = f"switch.{P}_privacy"
+    motion = f"switch.{P}_motion_detection"
+    led = f"switch.{P}_status_led"
+
+    await _wait_for(lambda: hass.states.get(motion).state != "unavailable")
+    # Initial device state: motion off (DP 134 False), LED on (DP 101 True).
+    assert hass.states.get(privacy).state == "off"
+
+    runtime = entry.runtime_data
+    device = fake_tinytuya.instances[-1]
+
+    # Privacy ON: motion and LED go off together; the flag is raised.
+    await hass.services.async_call("switch", "turn_on", {"entity_id": privacy}, blocking=True)
+    await _wait_for(lambda: (101, False) in device.sent)
+    assert (134, False) in device.sent
+    assert hass.states.get(privacy).state == "on"
+    assert hass.states.get(led).state == "off"
+    assert runtime.explorer.privacy_on is True
+
+    device.sent.clear()
+
+    # Privacy OFF: the remembered LED (on) is restored; the flag is lowered.
+    await hass.services.async_call("switch", "turn_off", {"entity_id": privacy}, blocking=True)
+    await _wait_for(lambda: (101, True) in device.sent)
+    assert hass.states.get(privacy).state == "off"
+    assert hass.states.get(led).state == "on"
+    assert runtime.explorer.privacy_on is False
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
 async def test_motion(hass: HomeAssistant, fake_tuya, fake_tinytuya) -> None:
     """Motion event (DP 212): event entity fires and the binary sensor auto-offs."""
     entry = MockConfigEntry(domain=DOMAIN, data={"device_id": DEVICE_ID, "host": ""})

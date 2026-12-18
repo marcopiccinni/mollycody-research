@@ -213,6 +213,9 @@
       },
       "timestamp_watermark": {
         "name": "Filigrana orario"
+      },
+      "privacy": {
+        "name": "Privacy"
       }
     }
   },

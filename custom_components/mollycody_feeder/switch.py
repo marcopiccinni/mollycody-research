@@ -54,6 +54,7 @@ async def async_setup_entry(
                 EntityCategory.CONFIG,
             ),
             SchedulePause(explorer, feeder),
+            PrivacySwitch(explorer, feeder),
         ]
     )
 
@@ -160,5 +161,75 @@ class SchedulePause(FeederEntity, SwitchEntity, RestoreEntity):
         # Reflect immediately; the device confirms with its own DP push. This
         # also refreshes the meal-plan / next-feed sensors (they read DP 207).
         self._explorer.local_dps[DP_MEAL_PLAN] = raw
+        self._explorer.notify()
+        self.async_write_ha_state()
+
+
+class PrivacySwitch(FeederEntity, SwitchEntity, RestoreEntity):
+    """Single privacy toggle for the camera.
+
+    On: remember the current motion-detection (DP 134) and status-LED (DP 101)
+    values, then turn both off and raise ``explorer.privacy_on`` (which a future
+    camera entity reads to drop the live stream). Off: lower the flag and restore
+    the remembered values. The on/off state and the remembered values survive a
+    restart, so the switch never loses what to restore.
+    """
+
+    _attr_icon = "mdi:eye-off"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, explorer, feeder: Feeder) -> None:
+        super().__init__(explorer, "privacy")
+        self._feeder = feeder
+        self._attr_is_on = False
+        # Values of DP 134 / DP 101 to restore when privacy is turned off.
+        self._saved: dict[str, bool] = {}
+
+    @property
+    def available(self) -> bool:
+        return self._feeder.available
+
+    def _current(self, dp: str) -> bool:
+        value = self._explorer.local_dps.get(dp)
+        if value is None:
+            value = self._explorer.cloud_dps.get(dp)
+        # Default to "on" so turning privacy off re-enables motion/LED even when
+        # the device has not reported these DPs yet.
+        return True if value is None else bool(value)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None:
+            self._attr_is_on = last.state == "on"
+            self._explorer.privacy_on = self._attr_is_on
+            saved = last.attributes.get("saved")
+            if isinstance(saved, dict):
+                self._saved = {str(k): bool(v) for k, v in saved.items()}
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"saved": self._saved}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self._saved = {DP_MOTION: self._current(DP_MOTION), DP_STATUS_LED: self._current(DP_STATUS_LED)}
+        self._explorer.privacy_on = True
+        await self._write({DP_MOTION: False, DP_STATUS_LED: False}, True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        restore = self._saved or {DP_MOTION: True, DP_STATUS_LED: True}
+        self._explorer.privacy_on = False
+        await self._write(restore, False)
+
+    async def _write(self, dps: dict[str, bool], is_on: bool) -> None:
+        try:
+            await self._feeder.async_set_dps(dps)
+        except RuntimeError as err:
+            # Keep the flag consistent with the device state on failure.
+            self._explorer.privacy_on = not is_on
+            raise HomeAssistantError(str(err)) from err
+        # Reflect immediately; the device confirms with its own DP push.
+        self._explorer.local_dps.update(dps)
+        self._attr_is_on = is_on
         self._explorer.notify()
         self.async_write_ha_state()

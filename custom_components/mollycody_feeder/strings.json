@@ -213,6 +213,9 @@
       },
       "timestamp_watermark": {
         "name": "Timestamp watermark"
+      },
+      "privacy": {
+        "name": "Privacy"
       }
     }
   },

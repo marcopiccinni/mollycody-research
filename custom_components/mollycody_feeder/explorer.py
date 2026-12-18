@@ -59,6 +59,10 @@ class FeederExplorer:
         # Latest full value of each media DP (camera pictures), for analysis.
         self.media_latest: dict[str, dict[str, Any]] = {}
 
+        # Privacy flag: set by the Privacy switch. A future camera entity
+        # should drop the live stream while this is True.
+        self.privacy_on = False
+
         self.local_connected = False
         self.local_ip: str | None = None
         self.local_version: float | None = None
