@@ -69,6 +69,9 @@
       },
       "feed_problem": {
         "name": "Problema erogazione"
+      },
+      "motion": {
+        "name": "Movimento"
       }
     },
     "sensor": {
@@ -157,6 +160,16 @@
           "event_type": {
             "state": {
               "fed": "Erogato"
+            }
+          }
+        }
+      },
+      "motion_event": {
+        "name": "Movimento rilevato",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "motion": "Movimento"
             }
           }
         }

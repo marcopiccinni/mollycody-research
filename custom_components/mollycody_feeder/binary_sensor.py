@@ -9,12 +9,17 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 
 from . import FeederConfigEntry
 from .entity import FeederEntity
-from .feeder import Feeder
+from .feeder import Feeder, MotionEvent
+
+# How long the motion sensor stays on after a detection (the device sends one
+# event per detection, not a clear; auto-off gives it binary-sensor behaviour).
+MOTION_AUTO_OFF = 30
 
 
 async def async_setup_entry(
@@ -28,6 +33,7 @@ async def async_setup_entry(
         [
             LocalConnection(explorer, "local_connection"),
             FeedProblem(explorer, feeder, "feed_problem"),
+            MotionDetected(explorer, feeder, "motion"),
         ]
     )
 
@@ -74,3 +80,48 @@ class FeedProblem(FeederEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         report = self._feeder.current_report
         return {"result_code": report.result if report else None}
+
+
+class MotionDetected(FeederEntity, BinarySensorEntity):
+    """On for a short window after the camera reports motion (DP 212)."""
+
+    _attr_device_class = BinarySensorDeviceClass.MOTION
+
+    def __init__(self, explorer, feeder: Feeder, key: str) -> None:
+        super().__init__(explorer, key)
+        self._feeder = feeder
+        self._attr_is_on = False
+        self._cancel_off: CALLBACK_TYPE | None = None
+        self._last: MotionEvent | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self._feeder.add_motion_listener(self._on_motion))
+        self.async_on_remove(self._cancel_timer)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "last_motion": self._last.time if self._last else None,
+            "snapshot": self._last.snapshot[0] if self._last and self._last.snapshot else None,
+        }
+
+    @callback
+    def _cancel_timer(self) -> None:
+        if self._cancel_off is not None:
+            self._cancel_off()
+            self._cancel_off = None
+
+    @callback
+    def _on_motion(self, event: MotionEvent) -> None:
+        self._last = event
+        self._attr_is_on = True
+        self._cancel_timer()
+        self._cancel_off = async_call_later(self.hass, MOTION_AUTO_OFF, self._turn_off)
+        self.async_write_ha_state()
+
+    @callback
+    def _turn_off(self, _now) -> None:
+        self._cancel_off = None
+        self._attr_is_on = False
+        self.async_write_ha_state()

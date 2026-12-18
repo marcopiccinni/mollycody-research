@@ -69,6 +69,9 @@
       },
       "feed_problem": {
         "name": "Feed problem"
+      },
+      "motion": {
+        "name": "Motion"
       }
     },
     "sensor": {
@@ -157,6 +160,16 @@
           "event_type": {
             "state": {
               "fed": "Dispensed"
+            }
+          }
+        }
+      },
+      "motion_event": {
+        "name": "Motion detected",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "motion": "Motion"
             }
           }
         }

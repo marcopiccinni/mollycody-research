@@ -15,6 +15,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time as dtime
 import asyncio
+import base64
+import binascii
+import json
 import time
 from typing import Any
 
@@ -30,6 +33,9 @@ DP_FEED = "201"
 DP_MAX_PORTIONS = "202"
 DP_FEED_REPORT = "206"
 DP_MEAL_PLAN = "207"
+# Motion/alarm event: base64 JSON {"cmd":"ipc_motion","alarm":true,"time":...,
+# "bucket":...,"files":[[path, aes_key]]}. Updated on every detection.
+DP_MOTION_EVENT = "212"
 
 DEFAULT_MAX_PORTIONS = 10
 # Weight of one portion, in grams. Configurable from the UI (depends on the
@@ -83,6 +89,42 @@ def decode_feed_report(value: Any) -> FeedReport | None:
     )
 
 
+@dataclass
+class MotionEvent:
+    """A decoded DP 212 motion/alarm event."""
+
+    time: int
+    cmd: str
+    snapshot: tuple[str, str] | None  # (storage path, AES key) of the JPEG
+    bucket: str | None
+
+
+def decode_motion(value: Any) -> MotionEvent | None:
+    """Decode DP 212; None if it is not an alarm payload."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        data = json.loads(base64.b64decode(value))
+    except (binascii.Error, ValueError, TypeError):
+        return None
+    if not isinstance(data, dict) or not data.get("alarm"):
+        return None
+    snapshot: tuple[str, str] | None = None
+    files = data.get("files")
+    if isinstance(files, list) and files and isinstance(files[0], list) and len(files[0]) >= 2:
+        snapshot = (str(files[0][0]), str(files[0][1]))
+    try:
+        when = int(data.get("time", 0))
+    except (TypeError, ValueError):
+        when = 0
+    return MotionEvent(
+        time=when,
+        cmd=str(data.get("cmd", "")),
+        snapshot=snapshot,
+        bucket=data.get("bucket"),
+    )
+
+
 class Feeder:
     """High level feeder state built on top of the explorer."""
 
@@ -106,6 +148,11 @@ class Feeder:
         self._food_today_date: date | None = None
         self._feed_listeners: set[Callable[[FeedReport], None]] = set()
         self._last_event_key: tuple[int, float] | None = None
+        # Motion events (DP 212).
+        self._motion_listeners: set[Callable[[MotionEvent], None]] = set()
+        self._last_motion_time: int | None = None
+        self.last_motion: MotionEvent | None = None
+        self.last_motion_at: datetime | None = None
         explorer.report_hooks.append(self._on_report)
 
     # ------------------------------------------------------------------ state
@@ -312,8 +359,41 @@ class Feeder:
 
         return _remove
 
+    @callback
+    def add_motion_listener(self, listener: Callable[[MotionEvent], None]) -> CALLBACK_TYPE:
+        self._motion_listeners.add(listener)
+
+        @callback
+        def _remove() -> None:
+            self._motion_listeners.discard(listener)
+
+        return _remove
+
+    def _handle_motion(self, value: Any, seed_only: bool) -> None:
+        """Process DP 212. Runs in the local or MQTT thread."""
+        event = decode_motion(value)
+        if event is None or event.time == self._last_motion_time:
+            return
+        self._last_motion_time = event.time
+        # A full-status dump at startup/refresh carries the *last* event: use it
+        # to set the baseline, but do not fire a (possibly old) motion for it.
+        if seed_only:
+            return
+        self.hass.loop.call_soon_threadsafe(self._fire_motion, event)
+
+    @callback
+    def _fire_motion(self, event: MotionEvent) -> None:
+        self.last_motion = event
+        self.last_motion_at = dt_util.utcnow()
+        for listener in list(self._motion_listeners):
+            listener(event)
+        self.explorer.notify()
+
     def _on_report(self, _source: str, dps: dict[str, Any]) -> None:
         """Runs in the local or MQTT thread."""
+        if DP_MOTION_EVENT in dps:
+            # Small pushes are real events; full-status dumps only seed the baseline.
+            self._handle_motion(dps[DP_MOTION_EVENT], seed_only=len(dps) > FULL_STATUS_MIN_KEYS)
         # A real feed is pushed as a small update (201/206); full status
         # dumps (startup, periodic refresh) contain every DP and are not feeds.
         if DP_FEED_REPORT not in dps or len(dps) > FULL_STATUS_MIN_KEYS:

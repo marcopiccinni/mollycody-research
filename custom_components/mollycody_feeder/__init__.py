@@ -11,7 +11,8 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
@@ -237,8 +238,31 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: FeederConfigEntry) -> bool:
     """Set up the feeder from a config entry."""
     if entry.data.get(CONF_SOURCE) == SOURCE_ACCOUNT:
-        return await _async_setup_account(hass, entry)
-    return await _async_setup_tuya(hass, entry)
+        ok = await _async_setup_account(hass, entry)
+    else:
+        ok = await _async_setup_tuya(hass, entry)
+    if ok:
+        _schedule_daily_rollover(hass, entry)
+    return ok
+
+
+@callback
+def _schedule_daily_rollover(hass: HomeAssistant, entry: FeederConfigEntry) -> None:
+    """Refresh the daily sensors at local midnight so 'today' totals roll to 0.
+
+    The 'food dispensed/planned today' sensors (and their weight counterparts)
+    are computed per calendar day, but nothing recomputes them on its own: push
+    a refresh at 00:00 so they reset exactly at midnight, not at the next event.
+    """
+    explorer = entry.runtime_data.explorer
+
+    @callback
+    def _rollover(_now) -> None:
+        explorer.notify()
+
+    entry.async_on_unload(
+        async_track_time_change(hass, _rollover, hour=0, minute=0, second=0)
+    )
 
 
 async def _async_setup_tuya(hass: HomeAssistant, entry: FeederConfigEntry) -> bool:

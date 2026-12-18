@@ -93,6 +93,8 @@ La password **non viene salvata**: si conserva solo la sua impronta, per rinnova
 | **Grammi per porzione** (numero, config) | peso di una porzione in grammi (predefinito **10 g**; dipende da crocchette/modello) |
 | **Peso ultimo pasto** / **Peso prossimo pasto** | gli stessi dati dell'ultimo e del prossimo pasto, in grammi |
 | **Peso erogato oggi** / **Peso previsto oggi** | cibo erogato e previsto oggi, in grammi (porzioni × grammi per porzione) |
+| **Movimento rilevato** (evento) | scatta a ogni rilevamento della telecamera (DP 212); attributi: orario e riferimento allo snapshot |
+| **Movimento** (binary, *movimento*) | acceso per ~30 s dopo ogni rilevamento, per automazioni e dashboard |
 | **Rilevazione movimento** (switch) | attiva/disattiva il rilevamento movimento della telecamera (DP 134) |
 | **Programmazione attiva** (switch) | spegnilo per mettere **in pausa** la programmazione senza perderla: salva la tabella e svuota il DP 207; riaccendilo per ripristinarla |
 | **Visione notturna** (select) | Automatica / Spenta / Sempre attiva (DP 108) |

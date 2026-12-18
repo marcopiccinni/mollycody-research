@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from homeassistant.components.event import EventEntity
+from homeassistant.components.event import EventDeviceClass, EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import FeederConfigEntry
 from .entity import FeederEntity
-from .feeder import FeedReport
+from .feeder import FeedReport, MotionEvent
 
 
 async def async_setup_entry(
@@ -17,7 +17,12 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime = entry.runtime_data
-    async_add_entities([FeedEvent(runtime.explorer, runtime.feeder)])
+    async_add_entities(
+        [
+            FeedEvent(runtime.explorer, runtime.feeder),
+            MotionDetectedEvent(runtime.explorer, runtime.feeder),
+        ]
+    )
 
 
 class FeedEvent(FeederEntity, EventEntity):
@@ -43,6 +48,34 @@ class FeedEvent(FeederEntity, EventEntity):
                 "source": self._feeder.last_source or report.source,
                 "source_code": report.source_code,
                 "result": report.result,
+            },
+        )
+        self.async_write_ha_state()
+
+
+class MotionDetectedEvent(FeederEntity, EventEntity):
+    """Fired when the camera detects motion (DP 212)."""
+
+    _attr_icon = "mdi:motion-sensor"
+    _attr_device_class = EventDeviceClass.MOTION
+    _attr_event_types = ["motion"]
+
+    def __init__(self, explorer, feeder) -> None:
+        super().__init__(explorer, "motion_event")
+        self._feeder = feeder
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self._feeder.add_motion_listener(self._on_motion))
+
+    @callback
+    def _on_motion(self, event: MotionEvent) -> None:
+        self._trigger_event(
+            "motion",
+            {
+                "time": event.time,
+                "cmd": event.cmd,
+                "snapshot": event.snapshot[0] if event.snapshot else None,
             },
         )
         self.async_write_ha_state()

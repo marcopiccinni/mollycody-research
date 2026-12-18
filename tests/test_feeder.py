@@ -3,15 +3,36 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
+from datetime import timedelta
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.mollycody_feeder.const import DOMAIN
-from custom_components.mollycody_feeder.feeder import decode_feed_report
+from custom_components.mollycody_feeder.feeder import decode_feed_report, decode_motion
 
 from .conftest import DEVICE_ID, REAL_DPS
+
+
+def _motion_b64(when: int) -> str:
+    """Encode a DP 212 motion payload like the device sends."""
+    payload = {
+        "v": "4.0",
+        "bucket": "ty-eu-storage30",
+        "cmd": "ipc_motion",
+        "type": "image",
+        "alarm": True,
+        "time": when,
+        "files": [[f"/dev/unify/{when}.jpeg", "aeskey0123456789"]],
+    }
+    return base64.b64encode(json.dumps(payload).encode()).decode()
 
 P = "m_c_smart_feeder_6l_camera"
 
@@ -22,6 +43,18 @@ async def _wait_for(predicate, timeout: float = 5.0) -> None:
             return
         await asyncio.sleep(0.05)
     raise AssertionError("condition not met")
+
+
+def test_decode_motion() -> None:
+    event = decode_motion(_motion_b64(1234))
+    assert event is not None
+    assert (event.time, event.cmd) == (1234, "ipc_motion")
+    assert event.snapshot == ("/dev/unify/1234.jpeg", "aeskey0123456789")
+    # Not an alarm -> not a motion event.
+    photo = base64.b64encode(json.dumps({"cmd": "ipc_photo", "alarm": False}).encode()).decode()
+    assert decode_motion(photo) is None
+    assert decode_motion("not base64 @@@") is None
+    assert decode_motion("") is None
 
 
 def test_decode_feed_report() -> None:
@@ -175,6 +208,47 @@ async def test_camera_controls(hass: HomeAssistant, fake_tuya, fake_tinytuya) ->
     await _wait_for(lambda: (207, REAL_DPS["207"]) in device.sent)
     await hass.async_block_till_done()
     assert hass.states.get(schedule).state == "on"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_motion(hass: HomeAssistant, fake_tuya, fake_tinytuya) -> None:
+    """Motion event (DP 212): event entity fires and the binary sensor auto-offs."""
+    entry = MockConfigEntry(domain=DOMAIN, data={"device_id": DEVICE_ID, "host": ""})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    motion_bs = f"binary_sensor.{P}_motion"
+    motion_ev = f"event.{P}_motion_detected"
+
+    await _wait_for(lambda: hass.states.get(motion_bs).state != "unavailable")
+    assert hass.states.get(motion_bs).state == "off"
+    assert hass.states.get(motion_ev).state == "unknown"
+
+    # A detection turns the sensor on and fires the event with the snapshot ref.
+    fake_tinytuya.pushes.append({"212": _motion_b64(1000)})
+    await _wait_for(lambda: hass.states.get(motion_bs).state == "on")
+    first = hass.states.get(motion_ev).state
+    assert first != "unknown"
+    assert hass.states.get(motion_ev).attributes["snapshot"] == "/dev/unify/1000.jpeg"
+    assert hass.states.get(motion_bs).attributes["last_motion"] == 1000
+
+    # The same event (same timestamp) does not fire again.
+    fake_tinytuya.pushes.append({"212": _motion_b64(1000)})
+    await asyncio.sleep(0.3)
+    assert hass.states.get(motion_ev).state == first
+
+    # A newer detection fires again.
+    fake_tinytuya.pushes.append({"212": _motion_b64(2000)})
+    await _wait_for(lambda: hass.states.get(motion_ev).state != first)
+    assert hass.states.get(motion_bs).attributes["last_motion"] == 2000
+
+    # The sensor clears itself after the auto-off window.
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=35))
+    await hass.async_block_till_done()
+    assert hass.states.get(motion_bs).state == "off"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
