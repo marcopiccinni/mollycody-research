@@ -74,11 +74,12 @@ class MollyCodyClient:
         msg = self.sign_key + (f"_{self.ecode}" if session and self.ecode else "")
         return hmac.new(request_id.encode(), msg.encode(), hashlib.sha256).hexdigest()[:16].encode()
 
-    def sign(self, params: dict[str, str]) -> str:
+    def sign(self, params: dict[str, str], extra_keys: tuple[str, ...] = ()) -> str:
+        allow = SIGN_KEYS | set(extra_keys)
         items = []
         for k in sorted(params):
             v = params[k]
-            if k not in SIGN_KEYS or v in (None, ""):
+            if k not in allow or v in (None, ""):
                 continue
             items.append(f"{k}={_swap_md5(v) if k == 'postData' else v}")
         return hmac.new(self.sign_key.encode(), "||".join(items).encode(), hashlib.sha256).hexdigest()
@@ -97,7 +98,8 @@ class MollyCodyClient:
         return plain.decode()
 
     # --- request ----------------------------------------------------------
-    def call(self, api: str, version: str = "1.0", post: dict | None = None, session: bool | None = None):
+    def call(self, api: str, version: str = "1.0", post: dict | None = None, session: bool | None = None,
+             extra: dict | None = None, sign_extra: bool = True):
         session = bool(self.sid) if session is None else session
         request_id = str(uuid.uuid4())
         key = self.enc_key(request_id, session)
@@ -109,12 +111,15 @@ class MollyCodyClient:
         }
         if session and self.sid:
             params["sid"] = self.sid
+        if extra:
+            params.update({k: str(v) for k, v in extra.items()})
         data = None
         if post is not None:
             enc = self.encrypt(key, json.dumps(post, separators=(",", ":")))
             params["postData"] = enc
             data = {"postData": enc}
-        params["sign"] = self.sign(params)
+        extra_keys = tuple(extra) if (extra and sign_extra) else ()
+        params["sign"] = self.sign(params, extra_keys)
         query = {k: v for k, v in params.items() if k != "postData"}
         resp = self.http.post(f"{self.host}/api.json", params=query, data=data, timeout=20)
         resp.raise_for_status()
@@ -187,11 +192,13 @@ def _main() -> None:
     here = Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(description="Molly&Cody API research client")
     ap.add_argument("cmd", choices=["selftest", "login", "devices", "status", "feed",
-                                    "getplan", "setplan", "schema"])
+                                    "getplan", "setplan", "schema", "watch", "camera"])
     ap.add_argument("--email")
     ap.add_argument("--country", default="39")
     ap.add_argument("--portions", type=int, default=1, help="porzioni per il comando feed")
     ap.add_argument("--plan", default="", help="setplan: 'HH:MM=porzioni,HH:MM=porzioni' (vuoto = cancella)")
+    ap.add_argument("--seconds", type=int, default=240, help="watch: durata osservazione")
+    ap.add_argument("--interval", type=float, default=4.0, help="watch: intervallo polling")
     args = ap.parse_args()
     c = MollyCodyClient(load_env(here / "secrets.env"))
     sess_path = here / SESSION_FILE
@@ -213,7 +220,7 @@ def _main() -> None:
         print(f"Login OK (host {c.host}); sessione salvata in {SESSION_FILE}")
         user = None  # noqa: F841 - do not print personal data
 
-    if args.cmd in ("login", "devices", "status", "feed", "getplan", "setplan", "schema"):
+    if args.cmd in ("login", "devices", "status", "feed", "getplan", "setplan", "schema", "watch", "camera"):
         if c.sid is None:
             s = json.loads(sess_path.read_text())
             c = MollyCodyClient(load_env(here / "secrets.env"), host=s["host"], device_id=s["device_id"])
@@ -245,14 +252,26 @@ def _main() -> None:
     if args.cmd == "schema":
         d = c.first_device()
         print(f"device: {d.get('name')} | devId={d.get('devId')} | productId={d.get('productId')}")
+        print("chiavi device:", sorted(d.keys()))
+        for k in ("schema", "schemaExt", "dpName", "dpCodes", "dpCodeControl", "productVer",
+                  "capability", "dataPointInfo", "devAttribute"):
+            if k in d:
+                print(f"  device[{k}] =", json.dumps(d.get(k), ensure_ascii=False)[:800])
         pid = d.get("productId")
+        did = d["devId"]
         candidates = [
-            ("tuya.m.device.ref.info.get", "2.0", {"devId": d["devId"]}),
-            ("tuya.m.device.ref.info.get", "4.0", {"devId": d["devId"]}),
-            ("tuya.m.device.ref.info.get", "1.0", {"devId": d["devId"], "productId": pid}),
+            ("tuya.m.device.ref.info.get", "2.0", {"devId": did}),
+            ("tuya.m.device.ref.info.get", "4.0", {"devId": did}),
+            ("tuya.m.device.ref.info.get", "1.0", {"devId": did, "productId": pid}),
             ("tuya.m.device.ref.product.get", "1.0", {"productId": pid}),
             ("tuya.m.product.ref.schema.get", "1.0", {"productId": pid}),
-            ("tuya.m.device.dp.ref.get", "1.0", {"devId": d["devId"]}),
+            ("tuya.m.device.dp.ref.get", "1.0", {"devId": did}),
+            ("tuya.m.device.dp.spec", "1.0", {"devId": did}),
+            ("tuya.m.common.device.dp.spec", "1.0", {"devId": did}),
+            ("tuya.m.device.dp.get", "1.0", {"devId": did}),
+            ("tuya.m.device.dp.state.get", "1.0", {"devId": did}),
+            ("tuya.m.product.ref.dp.query", "1.0", {"productId": pid}),
+            ("tuya.m.device.ref.schema.get", "1.0", {"devId": did}),
         ]
         for api, ver, post in candidates:
             try:
@@ -260,6 +279,62 @@ def _main() -> None:
                 print(f"OK  {api} ->", json.dumps(res, ensure_ascii=False)[:1200])
             except Exception as e:  # noqa: BLE001 - research probe
                 print(f"ERR {api} -> {e}")
+
+    if args.cmd == "camera":
+        d = c.first_device()
+        did = d["devId"]
+        print(f"device: {d.get('name')} | devId={did} | productId={d.get('productId')}")
+        # (api, version, post, extra, sign_extra)
+        probes = [
+            ("m.ipc.v4.rtc.config.get", "1.0", {"devId": did}, {"bizDM": "ipc"}, True),
+            ("m.ipc.v4.rtc.config.get", "1.0", {"devId": did}, {"bizDM": "ipc"}, False),
+            ("thing.m.rtc.session.init", "1.0", {"devId": did}, {"bizDM": "ipc"}, True),
+            ("thing.m.rtc.session.init", "1.0", {"devId": did}, {"bizDM": "ipc"}, False),
+            ("thing.m.ipc.device.ability.get", "1.0", {"devId": did}, {"bizDM": "ipc"}, True),
+            ("thing.m.p2p.main.pre.link.get", "1.0", {"devId": did}, {"bizDM": "ipc"}, True),
+        ]
+        for api, ver, post, extra, se in probes:
+            tag = f"{api}@{ver} bizDM={'signed' if se else 'query'}"
+            try:
+                res = c.call(api, ver, post, extra=extra, sign_extra=se)
+                print(f"OK  {tag} ->", json.dumps(res, ensure_ascii=False)[:2000])
+            except Exception as e:  # noqa: BLE001 - research probe
+                print(f"ERR {tag} -> {e}")
+        return
+
+    if args.cmd == "watch":
+        import time as _t
+        d = c.first_device()
+        did = d["devId"]
+
+        def _getdps():
+            last = None
+            for _ in range(5):
+                try:
+                    return c.call("tuya.m.device.dp.get", "1.0", {"devId": did})
+                except Exception as e:  # noqa: BLE001 - research probe
+                    last = e
+                    _t.sleep(2)
+            raise last
+
+        prev = _getdps()
+        print(_t.strftime("%H:%M:%S"), "base:", json.dumps(prev, ensure_ascii=False), flush=True)
+        end = _t.time() + args.seconds
+        while _t.time() < end:
+            _t.sleep(args.interval)
+            try:
+                cur = _getdps()
+            except Exception as e:  # noqa: BLE001
+                print(_t.strftime("%H:%M:%S"), "ERR", e, flush=True)
+                continue
+            changes = {k: [prev.get(k), v] for k, v in cur.items() if prev.get(k) != v}
+            for k in prev:
+                if k not in cur:
+                    changes[k] = [prev.get(k), None]
+            if changes:
+                print(_t.strftime("%H:%M:%S"), "CAMBIO:", json.dumps(changes, ensure_ascii=False), flush=True)
+                prev = cur
+        print(_t.strftime("%H:%M:%S"), "fine watch", flush=True)
 
     if args.cmd in ("getplan", "setplan"):
         import sys as _sys
