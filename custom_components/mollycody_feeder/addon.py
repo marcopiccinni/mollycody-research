@@ -181,16 +181,21 @@ async def async_ensure_addon(hass: HomeAssistant, entry: ConfigEntry) -> None:
     and point the entry at it. Never raises — live video is optional to feeder
     control, so a Supervisor hiccup must not stop the integration from loading.
     """
-    from homeassistant.components.hassio import is_hassio  # noqa: PLC0415
-
-    if entry.data.get(CONF_SOURCE) != SOURCE_ACCOUNT or not is_hassio(hass):
-        return  # manual mode: user points the integration at an external go2rtc
-
-    from aiohasupervisor import SupervisorError  # noqa: PLC0415
-    from homeassistant.components.hassio import AddonError, AddonState  # noqa: PLC0415
+    if entry.data.get(CONF_SOURCE) != SOURCE_ACCOUNT:
+        return
 
     data = {**entry.data, **entry.options}
     try:
+        # ``is_hassio`` now lives in homeassistant.helpers.hassio; it is no longer
+        # re-exported from homeassistant.components.hassio. Importing it from there
+        # raises ImportError on current HA and would crash this background task.
+        from homeassistant.helpers.hassio import is_hassio  # noqa: PLC0415
+
+        if not is_hassio(hass):
+            return  # manual mode: user points the integration at an external go2rtc
+
+        from homeassistant.components.hassio import AddonState  # noqa: PLC0415
+
         await hass.async_add_executor_job(write_secret_files, data)
         await _async_ensure_repository(hass)
 
@@ -207,8 +212,8 @@ async def async_ensure_addon(hass: HomeAssistant, entry: ConfigEntry) -> None:
             _LOGGER.info("Starting companion add-on %s", addon_slug())
             await manager.async_start_addon()
             info = await manager.async_get_addon_info()
-    except (AddonError, SupervisorError, OSError) as err:
-        _LOGGER.error("Companion go2rtc add-on setup failed: %s", err)
+    except Exception as err:  # noqa: BLE001 - best-effort; live video is optional
+        _LOGGER.exception("Companion go2rtc add-on setup failed: %s", err)
         return
 
     host = info.hostname
@@ -238,7 +243,7 @@ async def async_remove_addon(hass: HomeAssistant) -> None:
     """Uninstall the add-on, remove the store repository, and delete the secret
     files. Called only when the last feeder entry is removed. Best-effort.
     """
-    from homeassistant.components.hassio import is_hassio  # noqa: PLC0415
+    from homeassistant.helpers.hassio import is_hassio  # noqa: PLC0415
 
     if is_hassio(hass):
         from aiohasupervisor import SupervisorError  # noqa: PLC0415
