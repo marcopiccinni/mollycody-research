@@ -291,3 +291,75 @@ async def test_motion(hass: HomeAssistant, fake_tuya, fake_tinytuya) -> None:
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+async def test_camera_privacy(hass: HomeAssistant, fake_tuya, fake_tinytuya) -> None:
+    """The camera entity streams, and goes unavailable while privacy is on."""
+    entry = MockConfigEntry(domain=DOMAIN, data={"device_id": DEVICE_ID, "host": ""})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    cameras = hass.states.async_entity_ids("camera")
+    assert len(cameras) == 1
+    camera = cameras[0]
+    privacy = f"switch.{P}_privacy"
+
+    await _wait_for(lambda: hass.states.get(camera).state != "unavailable")
+    assert hass.states.get(camera).state == "streaming"
+
+    # Privacy on -> camera becomes unavailable (no new stream/snapshot).
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": privacy}, blocking=True
+    )
+    await _wait_for(lambda: hass.states.get(camera).state == "unavailable")
+
+    # Privacy off -> camera streams again.
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": privacy}, blocking=True
+    )
+    await _wait_for(lambda: hass.states.get(camera).state == "streaming")
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_speaker_play_media(
+    hass: HomeAssistant, fake_tuya, fake_tinytuya, aioclient_mock
+) -> None:
+    """play_media pushes the clip to the camera speaker via the go2rtc API."""
+    entry = MockConfigEntry(domain=DOMAIN, data={"device_id": DEVICE_ID, "host": ""})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    players = hass.states.async_entity_ids("media_player")
+    assert len(players) == 1
+    speaker = players[0]
+    await _wait_for(lambda: hass.states.get(speaker).state != "unavailable")
+    assert hass.states.get(speaker).state == "idle"
+
+    # Intercept the go2rtc "stream to camera" call.
+    aioclient_mock.post("http://127.0.0.1:1984/api/streams", text="OK")
+
+    await hass.services.async_call(
+        "media_player",
+        "play_media",
+        {
+            "entity_id": speaker,
+            "media_content_id": "http://example.com/dinner.mp3",
+            "media_content_type": "music",
+        },
+        blocking=True,
+    )
+
+    assert len(aioclient_mock.mock_calls) == 1
+    _method, url, _data, _headers = aioclient_mock.mock_calls[0]
+    assert url.query["dst"] == "mollycody"
+    assert url.query["src"] == (
+        "ffmpeg:http://example.com/dinner.mp3#audio=pcmu#input=file"
+    )
+    assert hass.states.get(speaker).state == "idle"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

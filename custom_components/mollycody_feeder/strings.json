@@ -217,6 +217,16 @@
       "privacy": {
         "name": "Privacy"
       }
+    },
+    "camera": {
+      "camera": {
+        "name": "Camera"
+      }
+    },
+    "media_player": {
+      "speaker": {
+        "name": "Speaker"
+      }
     }
   },
   "services": {

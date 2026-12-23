@@ -31,6 +31,19 @@ CONF_BMP_KEY = "bmp_key"
 CONF_CH_KEY = "ch_key"
 APP_KEY_FIELDS = (CONF_APP_KEY, CONF_APP_SECRET, CONF_CERT_SHA256, CONF_BMP_KEY, CONF_CH_KEY)
 
+# Live video + speaker are served by an EXTERNAL go2rtc instance (our Tuya
+# white-label fork) running alongside HA: the camera streams from it and the
+# speaker (talk-back) pushes audio into it. These point HA at that fork.
+CONF_GO2RTC_URL = "go2rtc_url"  # base HTTP API, e.g. http://127.0.0.1:1984
+CONF_GO2RTC_RTSP = "go2rtc_rtsp"  # RTSP base, e.g. rtsp://127.0.0.1:8554
+CONF_STREAM_NAME = "stream_name"  # go2rtc stream name for this feeder
+DEFAULT_GO2RTC_URL = "http://127.0.0.1:1984"
+DEFAULT_GO2RTC_RTSP = "rtsp://127.0.0.1:8554"
+DEFAULT_STREAM_NAME = "mollycody"
+# Codec requested on the go2rtc speaker back-channel (fork negotiates PCMU/8000;
+# PCMA is the community-confirmed fallback on some cameras).
+DEFAULT_SPEAKER_CODEC = "pcmu"
+
 # Camera/control datapoints, mapped live from the Molly&Cody app (2026-12-18)
 # by toggling each setting and watching tuya.m.device.dp.get.
 DP_STATUS_LED = "101"  # status LED indicator (bool)

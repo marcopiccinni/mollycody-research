@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
+import sys
+import types
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
+
+# HA's camera component hard-imports `turbojpeg` (PyTurboJPEG + native
+# libturbojpeg), which is present in a real HA install but not in this test
+# venv. The camera entity never scales snapshots in tests, so stub the module
+# so importing homeassistant.components.camera (pulled in by our camera.py
+# platform) succeeds. Must run before any HA camera import.
+if "turbojpeg" not in sys.modules:
+    _turbojpeg = types.ModuleType("turbojpeg")
+
+    class _TurboJPEG:  # minimal stand-in; never actually used for decoding here
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+    _turbojpeg.TurboJPEG = _TurboJPEG
+    sys.modules["turbojpeg"] = _turbojpeg
 
 import pytest
 
