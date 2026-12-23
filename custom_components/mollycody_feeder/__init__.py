@@ -10,8 +10,14 @@ import aiohttp
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
+from homeassistant.core import (
+    CoreState,
+    HomeAssistant,
+    ServiceCall,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
@@ -420,11 +426,21 @@ async def _async_setup_account(hass: HomeAssistant, entry: FeederConfigEntry) ->
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Plug & play: on HA OS / Supervised, install/configure/start the companion
-    # go2rtc add-on and point ourselves at it. Runs in the background so a slow
-    # add-on install never blocks (or fails) feeder control.
-    entry.async_create_background_task(
-        hass, async_ensure_addon(hass, entry), "mollycody_ensure_addon"
-    )
+    # go2rtc add-on and point ourselves at it. Deferred until HA has finished
+    # starting so the Supervisor calls (repo clone, image build) don't fight the
+    # boot-storm and time out; runs in the background so it never blocks setup.
+    @callback
+    def _kick_ensure_addon(_event: Any = None) -> None:
+        entry.async_create_background_task(
+            hass, async_ensure_addon(hass, entry), "mollycody_ensure_addon"
+        )
+
+    if hass.state is CoreState.running:
+        _kick_ensure_addon()
+    else:
+        entry.async_on_unload(
+            hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _kick_ensure_addon)
+        )
     return True
 
 

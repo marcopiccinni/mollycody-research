@@ -11,6 +11,7 @@ add-on image itself contains no credentials.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import asyncio
 import hashlib
 import json
 import logging
@@ -147,21 +148,46 @@ def get_addon_manager(hass: HomeAssistant):
     return AddonManager(hass, _LOGGER, ADDON_NAME, addon_slug())
 
 
+async def _repo_present(client) -> bool:
+    """Whether our add-on repository is already in the Supervisor store."""
+    repos = await client.store.repositories_list()
+    return any(
+        getattr(r, "source", None) == ADDON_REPOSITORY
+        or getattr(r, "url", None) == ADDON_REPOSITORY
+        for r in repos
+    )
+
+
 async def _async_ensure_repository(hass: HomeAssistant) -> None:
-    """Add our add-on repository to the Supervisor store if not already present."""
+    """Add our add-on repository to the Supervisor store if not already present.
+
+    ``add_repository`` makes Supervisor clone the repo from GitHub; that HTTP call
+    can time out while the clone is still running (especially during the startup
+    boot-storm) even though the repository does get added. Treat a timeout as
+    "maybe still in progress" and poll before giving up.
+    """
+    from aiohasupervisor import SupervisorError  # noqa: PLC0415
     from aiohasupervisor.models import StoreAddRepository  # noqa: PLC0415
     from homeassistant.components.hassio import get_supervisor_client  # noqa: PLC0415
 
     client = get_supervisor_client(hass)
-    repos = await client.store.repositories_list()
-    if any(
-        getattr(r, "source", None) == ADDON_REPOSITORY
-        or getattr(r, "url", None) == ADDON_REPOSITORY
-        for r in repos
-    ):
+    if await _repo_present(client):
         return
+
     _LOGGER.info("Adding add-on repository %s to the Supervisor store", ADDON_REPOSITORY)
-    await client.store.add_repository(StoreAddRepository(repository=ADDON_REPOSITORY))
+    try:
+        await client.store.add_repository(StoreAddRepository(repository=ADDON_REPOSITORY))
+    except SupervisorError as err:
+        # SupervisorTimeoutError is a SupervisorError. The clone usually completes
+        # on the Supervisor side anyway — poll the store before treating it as a
+        # failure (which would otherwise bubble up and trigger a retry).
+        _LOGGER.debug("add_repository raised %s; polling store to confirm", err)
+        for _ in range(12):
+            await asyncio.sleep(5)
+            if await _repo_present(client):
+                _LOGGER.info("Add-on repository confirmed present after timeout")
+                return
+        raise
 
 
 def _addon_options(data: Mapping[str, Any]) -> dict[str, Any]:
@@ -176,49 +202,85 @@ def _addon_options(data: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+# How many times to retry the whole plug & play flow, and the pause between
+# attempts. Supervisor calls (repo clone, add-on image build) are slow and can
+# time out — a transient timeout should self-heal without the user restarting.
+ENSURE_RETRIES = 6
+ENSURE_RETRY_DELAY = 30  # seconds
+
+
 async def async_ensure_addon(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Best-effort plug & play: write secrets, install/configure/start the add-on,
     and point the entry at it. Never raises — live video is optional to feeder
     control, so a Supervisor hiccup must not stop the integration from loading.
+
+    Each attempt is idempotent (it re-checks repo/add-on state), so a timed-out
+    repo clone or image build is simply picked up again on the next attempt.
     """
     if entry.data.get(CONF_SOURCE) != SOURCE_ACCOUNT:
         return
+    try:
+        # ``is_hassio`` lives in homeassistant.helpers.hassio on current HA; it is
+        # no longer re-exported from homeassistant.components.hassio.
+        from homeassistant.helpers.hassio import is_hassio  # noqa: PLC0415
+    except ImportError:
+        return
+    if not is_hassio(hass):
+        return  # manual mode: user points the integration at an external go2rtc
+
+    for attempt in range(1, ENSURE_RETRIES + 1):
+        try:
+            await _async_ensure_addon_once(hass, entry)
+            return
+        except Exception as err:  # noqa: BLE001 - best-effort; video is optional
+            if attempt >= ENSURE_RETRIES:
+                _LOGGER.error(
+                    "Companion go2rtc add-on setup failed after %d attempts: %s",
+                    attempt,
+                    err,
+                )
+                return
+            _LOGGER.warning(
+                "Companion add-on setup attempt %d/%d failed (%s); retrying in %ds",
+                attempt,
+                ENSURE_RETRIES,
+                err,
+                ENSURE_RETRY_DELAY,
+            )
+            await asyncio.sleep(ENSURE_RETRY_DELAY)
+
+
+async def _async_ensure_addon_once(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """One attempt at the plug & play flow. Raises on any Supervisor error so the
+    caller can retry; raises too if the add-on is not fully up yet."""
+    from homeassistant.components.hassio import AddonState  # noqa: PLC0415
 
     data = {**entry.data, **entry.options}
-    try:
-        # ``is_hassio`` now lives in homeassistant.helpers.hassio; it is no longer
-        # re-exported from homeassistant.components.hassio. Importing it from there
-        # raises ImportError on current HA and would crash this background task.
-        from homeassistant.helpers.hassio import is_hassio  # noqa: PLC0415
+    await hass.async_add_executor_job(write_secret_files, data)
+    await _async_ensure_repository(hass)
 
-        if not is_hassio(hass):
-            return  # manual mode: user points the integration at an external go2rtc
+    manager = get_addon_manager(hass)
+    info = await manager.async_get_addon_info()
+    if info.state == AddonState.NOT_INSTALLED:
+        _LOGGER.info(
+            "Installing companion add-on %s (first build may take a few minutes)",
+            addon_slug(),
+        )
+        await manager.async_install_addon()
 
-        from homeassistant.components.hassio import AddonState  # noqa: PLC0415
+    await manager.async_set_addon_options(_addon_options(data))
 
-        await hass.async_add_executor_job(write_secret_files, data)
-        await _async_ensure_repository(hass)
-
-        manager = get_addon_manager(hass)
+    info = await manager.async_get_addon_info()
+    if info.state != AddonState.RUNNING:
+        _LOGGER.info("Starting companion add-on %s", addon_slug())
+        await manager.async_start_addon()
         info = await manager.async_get_addon_info()
-        if info.state == AddonState.NOT_INSTALLED:
-            _LOGGER.info("Installing companion add-on %s", addon_slug())
-            await manager.async_install_addon()
 
-        await manager.async_set_addon_options(_addon_options(data))
-
-        info = await manager.async_get_addon_info()
-        if info.state != AddonState.RUNNING:
-            _LOGGER.info("Starting companion add-on %s", addon_slug())
-            await manager.async_start_addon()
-            info = await manager.async_get_addon_info()
-    except Exception as err:  # noqa: BLE001 - best-effort; live video is optional
-        _LOGGER.exception("Companion go2rtc add-on setup failed: %s", err)
-        return
+    if info.state != AddonState.RUNNING or not info.hostname:
+        # Still installing/starting — raise so the retry loop checks again.
+        raise RuntimeError(f"companion add-on not running yet (state={info.state})")
 
     host = info.hostname
-    if not host:
-        return
     base = f"http://{host}:{ADDON_API_PORT}"
     rtsp = f"rtsp://{host}:{ADDON_RTSP_PORT}"
     stream = data.get(CONF_STREAM_NAME, DEFAULT_STREAM_NAME)
