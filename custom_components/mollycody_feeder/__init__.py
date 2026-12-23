@@ -66,6 +66,7 @@ from .mc_api import (
     Session,
 )
 from .tuya_bridge import find_tuya_device
+from .addon import async_ensure_addon, async_remove_addon
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -245,7 +246,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: FeederConfigEntry) -> bo
         ok = await _async_setup_tuya(hass, entry)
     if ok:
         _schedule_daily_rollover(hass, entry)
+        # Reload when options change (e.g. the add-on manager points us at the
+        # add-on, or the user edits the go2rtc URL) so the camera/speaker pick it up.
+        entry.async_on_unload(entry.add_update_listener(_async_reload_on_update))
     return ok
+
+
+async def _async_reload_on_update(hass: HomeAssistant, entry: FeederConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: FeederConfigEntry) -> None:
+    """On deletion of the last account feeder, uninstall the companion add-on,
+    remove its store repository, and delete the local secret files."""
+    if entry.data.get(CONF_SOURCE) != SOURCE_ACCOUNT:
+        return
+    others = [
+        other
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if other.entry_id != entry.entry_id
+        and other.data.get(CONF_SOURCE) == SOURCE_ACCOUNT
+    ]
+    if others:
+        _LOGGER.info("Other feeder(s) still configured; leaving the companion add-on")
+        return
+    await async_remove_addon(hass)
 
 
 @callback
@@ -393,6 +418,13 @@ async def _async_setup_account(hass: HomeAssistant, entry: FeederConfigEntry) ->
         explorer=explorer, feeder=feeder, cloud=None, local=local, api=api
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Plug & play: on HA OS / Supervised, install/configure/start the companion
+    # go2rtc add-on and point ourselves at it. Runs in the background so a slow
+    # add-on install never blocks (or fails) feeder control.
+    entry.async_create_background_task(
+        hass, async_ensure_addon(hass, entry), "mollycody_ensure_addon"
+    )
     return True
 
 
