@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import EntityCategory, UnitOfMass
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
@@ -23,6 +23,25 @@ from .explorer import short, short_dict
 from .feeder import DP_MEAL_PLAN, SOURCE_OPTIONS, Feeder
 
 LAST_CHANGES_IN_ATTRIBUTES = 20
+
+# Datapoints already surfaced by dedicated entities (switch/select/sensor/number/
+# time/event). Every OTHER datapoint the device reports is exposed as a generic
+# diagnostic sensor below, so nothing is hidden — disable the ones you don't need.
+MAPPED_DPS = frozenset(
+    {
+        "101",  # status LED (switch)
+        "103",  # flip image (switch)
+        "104",  # watermark (switch)
+        "106",  # motion sensitivity (select)
+        "108",  # night vision (select)
+        "134",  # motion detection (switch)
+        "201",  # feed / portions (button/number)
+        "202",  # max portions (sensor)
+        "206",  # feed report (sensors)
+        "207",  # meal plan (time/number)
+        "212",  # motion event (event/binary_sensor)
+    }
+)
 
 
 async def async_setup_entry(
@@ -54,6 +73,27 @@ async def async_setup_entry(
         ]
     )
 
+    # Expose every other datapoint as a generic diagnostic sensor. We seed the
+    # known-but-unmapped datapoints of this model, and also add any further
+    # datapoint the device reports later (disable the ones you don't need).
+    seed = ("203", "204", "205", "208", "255")
+    added: set[str] = set()
+
+    @callback
+    def _expose_unmapped() -> None:
+        new: list[DpSensor] = []
+        for dp in (*seed, *explorer.local_dps, *explorer.cloud_dps):
+            dp = str(dp)
+            if dp in MAPPED_DPS or dp in added:
+                continue
+            added.add(dp)
+            new.append(DpSensor(explorer, dp))
+        if new:
+            async_add_entities(new)
+
+    _expose_unmapped()
+    entry.async_on_unload(explorer.add_listener(_expose_unmapped))
+
 
 class RawDps(FeederEntity, SensorEntity):
     """Number of known datapoints; values in the attributes."""
@@ -75,6 +115,35 @@ class RawDps(FeederEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"dps": short_dict(dict(self._dps))}
+
+
+class DpSensor(FeederEntity, SensorEntity):
+    """A raw datapoint with no dedicated entity, as a diagnostic sensor.
+
+    Local value wins over cloud; shows unknown while the datapoint is absent.
+    """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, explorer, dp: str) -> None:
+        super().__init__(explorer, f"dp_{dp}")
+        self._dp = dp
+        # No per-DP translations: name these generically ("Datapoint 203").
+        self._attr_translation_key = None
+        self._attr_name = f"Datapoint {dp}"
+
+    @property
+    def native_value(self) -> str | None:
+        val = self._explorer.local_dps.get(self._dp)
+        if val is None:
+            val = self._explorer.cloud_dps.get(self._dp)
+        if val is None:
+            return None
+        return str(short(val))[:255]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"dp": self._dp}
 
 
 class LastChange(FeederEntity, SensorEntity):
