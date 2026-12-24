@@ -267,8 +267,16 @@ async def _async_ensure_addon_once(hass: HomeAssistant, entry: ConfigEntry) -> N
             addon_slug(),
         )
         await manager.async_install_addon()
+        info = await manager.async_get_addon_info()
 
-    await manager.async_set_addon_options(_addon_options(data))
+    # Preserve add-on options the user sets directly in the add-on UI (e.g. the
+    # camera "rotate" angle): this integration does not model them, but must not
+    # reset them when it writes the options it does manage.
+    opts = _addon_options(data)
+    current = getattr(info, "options", None) or {}
+    if "rotate" in current:
+        opts["rotate"] = current["rotate"]
+    await manager.async_set_addon_options(opts)
 
     info = await manager.async_get_addon_info()
     if info.state != AddonState.RUNNING:
