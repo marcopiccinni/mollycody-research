@@ -28,6 +28,8 @@ from . import meal_plan
 from .explorer import FeederExplorer
 
 CloudPublish = Callable[[dict[str, Any]], Awaitable[Any]]
+# (bucket, object_path, aes_key_hex) -> decrypted media bytes
+MediaFetch = Callable[[str, str, str], Awaitable[bytes]]
 
 DP_FEED = "201"
 DP_MAX_PORTIONS = "202"
@@ -231,6 +233,7 @@ class Feeder:
         return self.explorer.local_connected or self.cloud_publish is not None
 
     cloud_publish: CloudPublish | None = None
+    media_fetch: MediaFetch | None = None
 
     async def _wait_local(self) -> None:
         """Prefer LAN: wait for the local connection before using the cloud.

@@ -81,6 +81,7 @@ PLATFORMS: list[Platform] = [
     Platform.BUTTON,
     Platform.CAMERA,
     Platform.EVENT,
+    Platform.IMAGE,
     Platform.MEDIA_PLAYER,
     Platform.NUMBER,
     Platform.SELECT,
@@ -100,6 +101,7 @@ class FeederRuntime:
     cloud: CloudTap | None
     local: LocalWorker | None
     api: MollyCodyApi | None = None
+    gid: Any = None  # home/group id (device "ownerId"), for cloud media access
 
 
 type FeederConfigEntry = ConfigEntry[FeederRuntime]
@@ -376,6 +378,7 @@ async def _async_setup_account(hass: HomeAssistant, entry: FeederConfigEntry) ->
     # Refresh the local key (it changes when the feeder is paired again).
     local_key: str | None = data.get(CONF_LOCAL_KEY)
     name: str = data.get(CONF_NAME) or device_id
+    gid: Any = None  # home/group id; the device carries it as "ownerId"
     try:
         devices = await with_session(api.all_devices)
     except (MollyCodyError, aiohttp.ClientError, TimeoutError) as err:
@@ -389,6 +392,7 @@ async def _async_setup_account(hass: HomeAssistant, entry: FeederConfigEntry) ->
                 "Il feeder non è più nell'account Molly&Cody (è stato rimosso o associato a un altro account?)"
             )
         name = device.get("name") or name
+        gid = device.get("ownerId")
         if device.get("localKey") and device["localKey"] != local_key:
             local_key = device["localKey"]
             hass.config_entries.async_update_entry(
@@ -412,6 +416,12 @@ async def _async_setup_account(hass: HomeAssistant, entry: FeederConfigEntry) ->
 
     feeder.cloud_publish = cloud_publish
 
+    async def media_fetch(bucket, object_path, aes_key_hex):
+        """Download+decrypt a cloud media object (motion snapshot), relogging in if needed."""
+        return await with_session(api.fetch_media, device_id, gid, bucket, object_path, aes_key_hex)
+
+    feeder.media_fetch = media_fetch
+
     local: LocalWorker | None = None
     if local_key:
         local = LocalWorker(explorer, local_key, data.get(CONF_HOST))
@@ -421,7 +431,7 @@ async def _async_setup_account(hass: HomeAssistant, entry: FeederConfigEntry) ->
         explorer.local_error = "local key non disponibile dall'account Molly&Cody"
 
     entry.runtime_data = FeederRuntime(
-        explorer=explorer, feeder=feeder, cloud=None, local=local, api=api
+        explorer=explorer, feeder=feeder, cloud=None, local=local, api=api, gid=gid
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

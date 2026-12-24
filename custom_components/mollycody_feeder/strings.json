@@ -223,6 +223,11 @@
         "name": "Camera"
       }
     },
+    "image": {
+      "motion_snapshot": {
+        "name": "Motion snapshot"
+      }
+    },
     "media_player": {
       "speaker": {
         "name": "Speaker"

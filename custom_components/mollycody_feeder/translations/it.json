@@ -223,6 +223,11 @@
         "name": "Telecamera"
       }
     },
+    "image": {
+      "motion_snapshot": {
+        "name": "Scatto movimento"
+      }
+    },
     "media_player": {
       "speaker": {
         "name": "Altoparlante"
