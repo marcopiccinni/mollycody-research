@@ -34,6 +34,7 @@ from .const import (
     CONF_GO2RTC_URL,
     CONF_SESSION,
     CONF_SOURCE,
+    CONF_SPEAKER_STREAM,
     CONF_STREAM_NAME,
     DEFAULT_STREAM_NAME,
     DOMAIN,
@@ -292,10 +293,21 @@ async def _async_ensure_addon_once(hass: HomeAssistant, entry: ConfigEntry) -> N
     base = f"http://{host}:{ADDON_API_PORT}"
     rtsp = f"rtsp://{host}:{ADDON_RTSP_PORT}"
     stream = data.get(CONF_STREAM_NAME, DEFAULT_STREAM_NAME)
+    # The camera uses `stream`. When rotation is on, the add-on makes `stream` an
+    # ffmpeg (video-only) stream and keeps the raw tuya producer under
+    # `<stream>_src`; the speaker talk-back must target that raw stream. Default
+    # to 90 when the add-on does not report rotate (matches the add-on default).
+    rotate = (current or {}).get("rotate", 90)
+    try:
+        rotated = int(str(rotate)) != 0
+    except (TypeError, ValueError):
+        rotated = False
+    speaker_stream = f"{stream}_src" if rotated else stream
     if (
         entry.options.get(CONF_GO2RTC_URL) != base
         or entry.options.get(CONF_GO2RTC_RTSP) != rtsp
         or entry.options.get(CONF_STREAM_NAME) != stream
+        or entry.options.get(CONF_SPEAKER_STREAM) != speaker_stream
     ):
         _LOGGER.info("Pointing integration at the companion add-on: %s", base)
         hass.config_entries.async_update_entry(
@@ -305,6 +317,7 @@ async def _async_ensure_addon_once(hass: HomeAssistant, entry: ConfigEntry) -> N
                 CONF_GO2RTC_URL: base,
                 CONF_GO2RTC_RTSP: rtsp,
                 CONF_STREAM_NAME: stream,
+                CONF_SPEAKER_STREAM: speaker_stream,
             },
         )
 

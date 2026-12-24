@@ -36,7 +36,11 @@ APP_KEY_FIELDS = (CONF_APP_KEY, CONF_APP_SECRET, CONF_CERT_SHA256, CONF_BMP_KEY,
 # speaker (talk-back) pushes audio into it. These point HA at that fork.
 CONF_GO2RTC_URL = "go2rtc_url"  # base HTTP API, e.g. http://127.0.0.1:1984
 CONF_GO2RTC_RTSP = "go2rtc_rtsp"  # RTSP base, e.g. rtsp://127.0.0.1:8554
-CONF_STREAM_NAME = "stream_name"  # go2rtc stream name for this feeder
+CONF_STREAM_NAME = "stream_name"  # go2rtc stream name for the camera (video)
+# When the camera is rotated, its stream_name is an ffmpeg-transcoded (video
+# only) stream; the speaker talk-back must instead target the raw `tuya:` stream
+# that carries the two-way-audio back-channel (the add-on names it "<name>_src").
+CONF_SPEAKER_STREAM = "speaker_stream"
 DEFAULT_GO2RTC_URL = "http://127.0.0.1:1984"
 DEFAULT_GO2RTC_RTSP = "rtsp://127.0.0.1:8554"
 DEFAULT_STREAM_NAME = "mollycody"
