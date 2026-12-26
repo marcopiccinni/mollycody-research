@@ -167,11 +167,13 @@ class FeederSpeaker(FeederEntity, MediaPlayerEntity, RestoreEntity):
         # speaker track, transcoded to the negotiated G.711 codec.
         src = f"ffmpeg:{media_id}#audio={self._codec}#input=file"
         # Attenuate client-side (the speaker has no volume of its own). Only add
-        # the filter below 100% so normal playback is never altered. QuoteSplit
-        # in go2rtc keeps "-af volume=X" as two valid ffmpeg args.
+        # the filter below 100% so normal playback is never altered. Pass "-af"
+        # and "volume=X" as two separate #raw params: go2rtc refuses a source
+        # that contains a space ("source with spaces may be insecure"), so the
+        # filter must not have one.
         level = self._attr_volume_level if self._attr_volume_level is not None else 1.0
         if level < 0.999:
-            src += f"#raw=-af volume={level:.3f}"
+            src += f"#raw=-af#raw=volume={level:.3f}"
         query = urlencode({"dst": self._stream, "src": src})
         session = async_get_clientsession(self.hass)
         try:

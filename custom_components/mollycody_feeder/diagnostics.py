@@ -8,6 +8,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import FeederConfigEntry
+from .const import APP_KEY_FIELDS
 
 TO_REDACT = {
     "local_key",
@@ -21,6 +22,8 @@ TO_REDACT = {
     "password_hash",
     "session",
     "api_device_id",
+    # OEM app signing keys (app_key, app_secret, cert_sha256, bmp_key, ch_key).
+    *APP_KEY_FIELDS,
 }
 
 
